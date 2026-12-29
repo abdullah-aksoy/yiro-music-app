@@ -19,3 +19,7 @@ static2/index.html
 static2/style.css
 static2/sw.js
 static2/yiro-logo.png
+
+# Node sunucusu
+node_modules/
+!server/schema.sql
