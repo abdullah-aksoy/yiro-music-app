@@ -35,6 +35,10 @@ function fakeItunes(req, res) {
   const url = new URL(req.url, "http://x");
   const q = url.searchParams;
   let results = [];
+  if (q.get("country") !== "tr") {
+    res.end(JSON.stringify({ resultCount: 0, results })); // yanlış mağaza: Türkçe kayıt yok
+    return;
+  }
   if (url.pathname === "/search" && q.get("entity") === "musicArtist") {
     results = [{ wrapperType: "artist", artistId: 77, artistName: "Tarkan" }];
   } else if (url.pathname === "/search") {

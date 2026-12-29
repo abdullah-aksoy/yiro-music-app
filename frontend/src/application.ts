@@ -1292,6 +1292,8 @@ async function playDiscoverSampleInFullPlayer() {
   }
   if (!videoUrl && !hlsEarly) {
     // No clip for this song: play its audio instead of refusing.
+    // Leaving Discover first stops the reel, otherwise both would sound at once.
+    switchView("searchView");
     await playSong(song);
     openFullPlayer();
     return;

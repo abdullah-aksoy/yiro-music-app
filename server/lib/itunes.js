@@ -34,8 +34,9 @@ const searchUrl = (term, params) =>
     country: settings.itunesCountry,
     ...params,
   })}`;
+// Ülke verilmezse Apple ABD mağazasına bakar; Türkçe albümlerin çoğu orada boş döner.
 const lookupUrl = (id, params = {}) =>
-  `${settings.itunesBaseUrl}/lookup?${new URLSearchParams({ id, ...params })}`;
+  `${settings.itunesBaseUrl}/lookup?${new URLSearchParams({ id, country: settings.itunesCountry, ...params })}`;
 
 const results = async (url) => (await getJson(url)).results ?? [];
 const isSong = (item) => item.wrapperType === "track" && item.kind === "song";
@@ -66,8 +67,7 @@ async function lookupSong(trackId) {
 }
 
 /** Birden çok şarkı ve klibi tek istekte getirir (Apple sınırı 200). */
-const lookupMany = (ids) =>
-  results(lookupUrl(ids.slice(0, 200).join(","), { country: settings.itunesCountry }));
+const lookupMany = (ids) => results(lookupUrl(ids.slice(0, 200).join(",")));
 
 const TREND_SEEDS = [
   "turkiye top songs",
