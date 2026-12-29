@@ -40,3 +40,13 @@ test("çeviriler aynı değişkenleri kullanıyor", () => {
     assert.deepEqual(placeholders(value), placeholders(key), key);
   }
 });
+
+test("şablonlarda çevrilmeden bırakılmış İngilizce metin yok", () => {
+  const source = read("frontend/src/application.ts");
+  const missed = [
+    ...source.matchAll(/\s(?:title|placeholder|aria-label|alt)="[A-Za-z][^"$]*"/g),
+    ...source.matchAll(/<(?:button|span|div|p|h\d)\b[^<>]*>\s*[A-Z][a-z]+[^<>$`]*<\//g),
+    ...source.matchAll(/`\$\{[^}]*\} (?:plays|playlists|artwork)`/g),
+  ].map((m) => m[0].trim());
+  assert.deepEqual(missed, []);
+});

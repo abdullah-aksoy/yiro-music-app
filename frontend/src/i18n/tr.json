@@ -547,5 +547,8 @@
   "Show Songs": "Şarkıları Göster",
   "Saved artist": "Kayıtlı sanatçı",
   "Because you listened": "Dinlediğin için",
-  "No video for this song.": "Bu şarkının videosu yok."
+  "No video for this song.": "Bu şarkının videosu yok.",
+  "Share Song": "Şarkıyı Paylaş",
+  "{name} playlists": "{name} çalma listeleri",
+  "Made For {name}": "{name} için hazırlandı"
 }

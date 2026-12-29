@@ -5241,7 +5241,7 @@ function renderArtistAlbums() {
     if (artworkUrl) {
       const img = document.createElement("img");
       img.src = artworkUrl;
-      img.alt = `${albumTitle} artwork`;
+      img.alt = tr("{name} artwork", { name: albumTitle });
       img.loading = "lazy";
       img.referrerPolicy = "no-referrer";
       img.addEventListener("error", showFallback);
@@ -5488,8 +5488,8 @@ function renderSearchRecommendationRail() {
       <div class="recommendation-rail-title">${esc(song.title || tr("Unknown"))}</div>
       <div class="recommendation-rail-artist">${esc(song.artist || tr("Unknown artist"))}</div>
       <div class="recommendation-rail-actions">
-        <button class="btn" type="button" data-action="play">Play</button>
-        <button class="btn ghost icon-btn btn-share" type="button" data-action="share" title="Share Song">
+        <button class="btn" type="button" data-action="play">${esc(tr("Play"))}</button>
+        <button class="btn ghost icon-btn btn-share" type="button" data-action="share" title="${esc(tr("Share Song"))}">
           <i class="material-icons">share</i>
         </button>
       </div>
@@ -5618,7 +5618,7 @@ function renderFollowingUserPlaylists() {
     renderEmpty(el.followingUserPlaylistsList, tr("No user selected."));
     return;
   }
-  el.followingUserPlaylistsTitle.textContent = `${username} playlists`;
+  el.followingUserPlaylistsTitle.textContent = tr("{name} playlists", { name: username });
   el.followingUserPlaylistsMeta.textContent = tr("Public playlists created by this user");
   if (!state.selectedFollowingUserPlaylists.length) {
     renderEmpty(el.followingUserPlaylistsList, tr("This user has no public playlists."));
@@ -8396,8 +8396,8 @@ async function renderFullPlayerRelated() {
             </div>
           </div>
           <div class="fp-related-row-actions">
-            <button type="button" class="btn ghost icon-btn fp-play-related" title="Play"><i class="material-icons">play_arrow</i></button>
-            <button type="button" class="btn ghost icon-btn fp-related-more" title="More"><i class="material-icons">more_vert</i></button>
+            <button type="button" class="btn ghost icon-btn fp-play-related" title="${esc(tr("Play"))}"><i class="material-icons">play_arrow</i></button>
+            <button type="button" class="btn ghost icon-btn fp-related-more" title="${esc(tr("More"))}"><i class="material-icons">more_vert</i></button>
           </div>
         `;
 
@@ -9579,7 +9579,7 @@ function renderBrowseTrendingRail() {
     };
     elNew.browseTopTracks.appendChild(
       buildMediaCard(song, {
-        extraMeta: `${item.plays} plays`,
+        extraMeta: tr("{count} plays", { count: item.plays }),
         onClick: async () => {
           const songId = Number(item.song_id || 0);
           if (!songId) return;
@@ -9735,7 +9735,7 @@ function renderForYouMixes() {
   elNew.forYouMixes.innerHTML = "";
   let colorIdx = 0;
   if (elNew.forYouMixesTitle && state.user && state.user.username) {
-    elNew.forYouMixesTitle.textContent = `Made For ${state.user.username}`;
+    elNew.forYouMixesTitle.textContent = tr("Made For {name}", { name: state.user.username });
   }
   for (const [genre, genreSongs] of genreMap) {
     const card = document.createElement("article");
