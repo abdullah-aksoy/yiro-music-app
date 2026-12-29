@@ -83,6 +83,14 @@
           </form>
         </div>
 
+        <label class="language-picker login-language">
+          <span>Language</span>
+          <select data-language-select data-no-translate>
+            <option value="tr">Türkçe</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+
         <details class="login-advanced" style="display: none;">
           <summary>Advanced</summary>
           <label style="margin-top:10px">Server URL<input id="baseUrl" type="text" maxlength="512"
@@ -620,6 +628,42 @@
             </div>
           </form>
         </div>
+
+        <div class="card section-primary account-settings">
+          <label class="language-picker">
+            <span>Language</span>
+            <select data-language-select data-no-translate>
+              <option value="tr">Türkçe</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+
+          <h3>Account Security</h3>
+          <form id="changePasswordForm" class="account-form">
+            <label>
+              Current password
+              <input id="currentPassword" type="password" maxlength="128" autocomplete="current-password" required>
+            </label>
+            <label>
+              New password
+              <input id="newPassword" type="password" minlength="6" maxlength="128" autocomplete="new-password"
+                placeholder="At least 6 characters" required>
+            </label>
+            <button class="btn btn-primary" type="submit">Change Password</button>
+          </form>
+
+          <details class="account-danger">
+            <summary>Delete Account</summary>
+            <form id="deleteAccountForm" class="account-form">
+              <p class="muted">Your account, playlists, favorites and listening history are permanently deleted.</p>
+              <label>
+                Enter your password to confirm
+                <input id="deleteAccountPassword" type="password" maxlength="128" autocomplete="current-password" required>
+              </label>
+              <button class="btn danger" type="submit">Delete My Account</button>
+            </form>
+          </details>
+        </div>
       </section>
 
       <!-- HISTORY VIEW -->
@@ -691,7 +735,7 @@
         <button id="playerPrevBtn" class="btn ghost player-round" type="button" title="Previous">
           <i class="material-icons">skip_previous</i>
         </button>
-        <button id="playerToggleBtn" class="btn ghost player-round player-toggle" type="button"><i
+        <button id="playerToggleBtn" class="btn ghost player-round player-toggle" type="button" title="Play/Pause"><i
             class="material-icons">play_arrow</i></button>
         <button id="playerNextBtn" class="btn ghost player-round" type="button" title="Next">
           <i class="material-icons">skip_next</i>
@@ -720,13 +764,13 @@
         <button id="mobileVolumeBtn" class="btn ghost player-round mobile-volume-btn" type="button" title="Volume">
           <i class="material-icons">volume_up</i>
         </button>
-        <div id="mobileVolumePopup" class="mobile-volume-popup" role="dialog" aria-label="Ses seviyesi">
+        <div id="mobileVolumePopup" class="mobile-volume-popup" role="dialog" aria-label="Volume level">
           <div class="mobile-volume-stepper">
-            <button type="button" id="mobileVolumeDown" class="mobile-volume-step-btn" aria-label="Sesi azalt">
+            <button type="button" id="mobileVolumeDown" class="mobile-volume-step-btn" aria-label="Decrease volume">
               <i class="material-icons" aria-hidden="true">remove</i>
             </button>
             <span id="mobileVolumePercentLabel" class="mobile-volume-percent" aria-live="polite">90%</span>
-            <button type="button" id="mobileVolumeUp" class="mobile-volume-step-btn" aria-label="Sesi artır">
+            <button type="button" id="mobileVolumeUp" class="mobile-volume-step-btn" aria-label="Increase volume">
               <i class="material-icons" aria-hidden="true">add</i>
             </button>
           </div>
@@ -945,10 +989,10 @@
       <div class="share-start-icon">
         <i class="material-icons">play_circle_filled</i>
       </div>
-      <h2 class="share-start-title">Bir şarkı paylaşıldı!</h2>
-      <p class="share-start-text">Dinlemeye başlamak için aşağıya dokunun.</p>
+      <h2 class="share-start-title">A song was shared with you!</h2>
+      <p class="share-start-text">Tap below to start listening.</p>
       <button id="shareStartBtn" class="btn primary btn-lg share-start-btn">
-        <i class="material-icons">play_arrow</i> Dinlemeye Başla
+        <i class="material-icons">play_arrow</i> Start Listening
       </button>
     </div>
   </div>
@@ -974,7 +1018,7 @@
         </button>
       </div>
 
-      <div class="fp-media-mode-bar" role="tablist" aria-label="Gösterim">
+      <div class="fp-media-mode-bar" role="tablist" aria-label="View">
         <button type="button" class="fp-media-seg active" data-fpmedia="song" role="tab" aria-selected="true">Song</button>
         <button type="button" class="fp-media-seg" data-fpmedia="video" role="tab" aria-selected="false">Video</button>
       </div>
@@ -989,7 +1033,7 @@
             <video id="fullPlayerVideo" class="fp-art-video hidden" playsinline muted preload="metadata"></video>
             <div id="fullPlayerVideoPlaceholder" class="fp-video-placeholder hidden" role="status">
               <i class="material-icons" aria-hidden="true">videocam_off</i>
-              <p>Coming soon...</p>
+              <p>No video for this song.</p>
             </div>
           </div>
           
@@ -1002,20 +1046,20 @@
               <div class="full-player-volume full-player-volume--inline" aria-label="Volume">
                 <i class="material-icons fp-volume-speaker-desktop" aria-hidden="true">volume_up</i>
                 <div class="fp-volume-stepper-full mobile-volume-stepper" id="fullPlayerVolumeStepper">
-                  <button type="button" id="fullPlayerVolumeDown" class="mobile-volume-step-btn" aria-label="Sesi azalt">
+                  <button type="button" id="fullPlayerVolumeDown" class="mobile-volume-step-btn" aria-label="Decrease volume">
                     <i class="material-icons" aria-hidden="true">remove</i>
                   </button>
                   <span id="fullPlayerVolumePercentLabel" class="mobile-volume-percent" aria-live="polite">100%</span>
-                  <button type="button" id="fullPlayerVolumeUp" class="mobile-volume-step-btn" aria-label="Sesi artır">
+                  <button type="button" id="fullPlayerVolumeUp" class="mobile-volume-step-btn" aria-label="Increase volume">
                     <i class="material-icons" aria-hidden="true">add</i>
                   </button>
                 </div>
-                <input type="range" id="fullPlayerVolume" class="fp-volume-range-desktop" min="0" max="100" value="100" aria-label="Full player volume">
+                <input type="range" id="fullPlayerVolume" class="fp-volume-range-desktop" min="0" max="100" value="100" aria-label="Volume">
               </div>
               <div class="full-player-actions" style="display:flex; gap:4px; align-items:center;">
                 <button id="fullPlayerSaveBtn" type="button" class="btn ghost icon-btn" title="Add to Playlist"><i class="material-icons">playlist_add</i></button>
                 <button id="fullPlayerShareBtn" class="btn ghost icon-btn" title="Share"><i class="material-icons">share</i></button>
-                <button id="fullPlayerLikeBtn" class="btn ghost icon-btn"><i class="material-icons">favorite_border</i></button>
+                <button id="fullPlayerLikeBtn" class="btn ghost icon-btn" title="Favorite"><i class="material-icons">favorite_border</i></button>
               </div>
             </div>
           </div>
@@ -1033,11 +1077,11 @@
 
 
           <div class="full-player-controls-main">
-            <button id="fullPlayerShuffleBtn" class="btn ghost icon-btn"><i class="material-icons" style="font-size:24px;">shuffle</i></button>
-            <button id="fullPlayerPrevBtn" class="btn ghost icon-btn"><i class="material-icons" style="font-size:36px;">skip_previous</i></button>
-            <button id="fullPlayerToggleBtn" class="btn ghost player-toggle"><i class="material-icons" id="fullPlayerPlayIcon" style="font-size:42px; color: #000;">play_arrow</i></button>
-            <button id="fullPlayerNextBtn" class="btn ghost icon-btn"><i class="material-icons" style="font-size:36px;">skip_next</i></button>
-            <button id="fullPlayerRepeatBtn" class="btn ghost icon-btn"><i class="material-icons" style="font-size:24px;">repeat</i></button>
+            <button id="fullPlayerShuffleBtn" class="btn ghost icon-btn" title="Shuffle"><i class="material-icons" style="font-size:24px;">shuffle</i></button>
+            <button id="fullPlayerPrevBtn" class="btn ghost icon-btn" title="Previous"><i class="material-icons" style="font-size:36px;">skip_previous</i></button>
+            <button id="fullPlayerToggleBtn" class="btn ghost player-toggle" title="Play/Pause"><i class="material-icons" id="fullPlayerPlayIcon" style="font-size:42px; color: #000;">play_arrow</i></button>
+            <button id="fullPlayerNextBtn" class="btn ghost icon-btn" title="Next"><i class="material-icons" style="font-size:36px;">skip_next</i></button>
+            <button id="fullPlayerRepeatBtn" class="btn ghost icon-btn" title="Repeat"><i class="material-icons" style="font-size:24px;">repeat</i></button>
           </div>
         </div>
 
@@ -1058,7 +1102,7 @@
               <div id="fpLyricsContent" class="fp-lyrics-text">
                 <div class="muted" style="text-align:center; padding-top:40px; border-radius:12px; height: 100%; display:flex; flex-direction:column; justify-content:center;">
                   <i class="material-icons" style="font-size:48px; opacity:0.5; margin-bottom:8px;">lyrics</i>
-                  <p>Lyrics coming soon...</p>
+                  <p>Lyrics are not available yet.</p>
                 </div>
               </div>
             </div>

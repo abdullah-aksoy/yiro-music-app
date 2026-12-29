@@ -56,6 +56,8 @@ function createApp() {
   api.post("/auth/register", rateLimit(HOUR_MS, 20));
   api.post(["/auth/login", "/auth/token"], rateLimit(60_000, 40));
   api.post("/auth/forgot-password", rateLimit(HOUR_MS, 12));
+  api.put("/auth/password", rateLimit(HOUR_MS, 12));
+  api.delete("/auth/me", rateLimit(HOUR_MS, 12));
   api.get("/health", (_req, res) => res.json({ status: "ok" }));
   api.use("/auth", require("./routes/auth"));
   api.use("/favorites", require("./routes/favorites"));
