@@ -2,6 +2,8 @@
 
 const path = require("node:path");
 
+const { loadOrCreateSecret } = require("./lib/secret");
+
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 require("dotenv").config({ path: path.join(PROJECT_ROOT, ".env"), quiet: true });
 
@@ -18,7 +20,7 @@ const bool = (key, fallback) => {
 
 const settings = {
   port: int("PORT", 8010),
-  secretKey: str("SECRET_KEY"),
+  secretKey: str("SECRET_KEY") || loadOrCreateSecret("yiro"),
   accessTokenExpireMinutes: int("ACCESS_TOKEN_EXPIRE_MINUTES", 1440),
   db: {
     host: str("DB_HOST", "localhost"),
@@ -55,7 +57,7 @@ const PLACEHOLDER_SECRETS = new Set([
   "CHANGE_ME_TO_A_LONG_RANDOM_SECRET_KEY",
 ]);
 
-if (!settings.secretKey || PLACEHOLDER_SECRETS.has(settings.secretKey)) {
+if (PLACEHOLDER_SECRETS.has(settings.secretKey)) {
   throw new Error("SECRET_KEY güçlü, rastgele bir değer olmalı");
 }
 if (!settings.db.user || !settings.db.database) {
