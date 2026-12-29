@@ -20,6 +20,8 @@ Spotify benzeri dinleme deneyimi: **FastAPI** API, **PostgreSQL** + **Alembic**,
 
 Birlikte dinleme WebSocket yerine SSE + POST kullanır, çünkü Hostinger web planları gelen WebSocket kabul etmez. Oturumlar bellekte tutulur: sunucu yeniden başlarsa açık dinleme oturumları kapanır.
 
+Ortak çalma listesi: liste sahibi `#join/<kod>` bağlantısıyla davet eder, üyeler şarkı ekler ve sıralar, yalnızca kendi eklediklerini siler. Değişiklikler açık ekranlara aynı SSE kanalıyla gider (`server/lib/playlist-live.js`).
+
 Telefona kurulum: Android'de Chrome menüsünden, iPhone'da Paylaş menüsünden "Ana ekrana ekle". Simge ve açılış ayarları `app/static/manifest.webmanifest` içinde.
 
 Diller: arayüz Türkçe ve İngilizce. Kodda metnin İngilizcesi `tr("...")` ile yazılır, Türkçesi `frontend/src/i18n/tr.json` dosyasına eklenir; eksik çeviriyi `npm test` yakalar.

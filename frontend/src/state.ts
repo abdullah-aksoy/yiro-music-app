@@ -44,7 +44,7 @@ export const state = {
   selectedArtistAlbum: null,
   artistAlbumTracks: [],
   currentPlayingSong: null,
-  lastHistorySentMs: 0,
+  historyPlay: { rowId: null, sentMs: 0 },
   playedAccumulatedMs: 0,
   lastPlayStartedAtMs: null,
   isHistoryPosting: false,

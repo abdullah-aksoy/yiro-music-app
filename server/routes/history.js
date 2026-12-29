@@ -91,6 +91,22 @@ router.get("/recent", async (req, res) => {
   res.json(await listHistory(req.user.id, limit));
 });
 
+/** Duraklatılıp sürdürülen dinleme ikinci bir kayıt açmaz, aynı kaydın süresini uzatır. */
+router.patch("/:id", async (req, res) => {
+  const listened = body(req).int("listened_duration_ms", { required: true, min: 0 });
+  const id = pathId(req, "id");
+  const owner = [id, req.user.id];
+  if (!(await db.one("SELECT id FROM listening_history WHERE id = ? AND user_id = ?", owner))) {
+    throw new HttpError(404, "History row not found");
+  }
+  await db.run(
+    `UPDATE listening_history SET listened_duration_ms = GREATEST(listened_duration_ms, ?)
+     WHERE id = ? AND user_id = ?`,
+    [listened, ...owner]
+  );
+  res.status(204).end();
+});
+
 router.delete("/:id", async (req, res) => {
   const { affectedRows } = await db.run(
     "DELETE FROM listening_history WHERE id = ? AND user_id = ?",

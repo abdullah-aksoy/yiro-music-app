@@ -158,6 +158,10 @@
           <i class="material-icons nav-icon-mat">history</i>
           History
         </button>
+        <button class="menu-btn" data-view="recapView">
+          <i class="material-icons nav-icon-mat">insights</i>
+          Listening Recap
+        </button>
         <button class="menu-btn" data-view="followingUsersView">
           <i class="material-icons nav-icon-mat">group</i>
           Following Users
@@ -283,6 +287,10 @@
         <!-- Greeting -->
         <div class="card section-primary">
           <h2 id="forYouGreeting" class="foryou-greeting"></h2>
+          <button id="forYouRecapBtn" class="btn foryou-recap-btn" type="button">
+            <i class="material-icons">insights</i>
+            <span>See your listening recap</span>
+          </button>
         </div>
         <!-- Jump Back In -->
         <div class="card section-primary foryou-jumpback-block">
@@ -548,6 +556,7 @@
               <p id="playlistDetailMeta" class="muted"></p>
               <div id="playlistDetailActions" class="playlist-detail-toolbar hidden"></div>
             </div>
+            <div id="playlistCollab" class="collab-panel hidden"></div>
             <div id="playlistDetailSongs" class="list"></div>
           </div>
         </div>
@@ -694,6 +703,21 @@
         </div>
         <div id="historyStats" class="card muted"></div>
         <div id="historyList" class="list"></div>
+      </section>
+
+      <!-- LISTENING RECAP VIEW -->
+      <section id="recapView" class="view">
+        <div class="card section-primary recap">
+          <div class="recap-head">
+            <h3>Listening Recap</h3>
+            <button id="recapShareBtn" class="btn btn-primary hidden" type="button">
+              <i class="material-icons">ios_share</i>
+              <span>Share card</span>
+            </button>
+          </div>
+          <div id="recapPeriods" class="recap-periods"></div>
+          <div id="recapContent"></div>
+        </div>
       </section>
 
       <!-- FOLLOWING USERS VIEW -->
@@ -854,6 +878,10 @@
           <i class="material-icons">history</i>
           History
         </button>
+        <button class="mobile-menu-item" data-view="recapView">
+          <i class="material-icons">insights</i>
+          Listening Recap
+        </button>
         <button class="mobile-menu-item" data-view="followingUsersView">
           <i class="material-icons">group</i>
           Following Users
@@ -861,6 +889,33 @@
       </div>
     </div>
   </div>
+
+  <dialog id="recapCardDialog" class="yiro-dialog recap-card-dialog" aria-label="Share card">
+    <div class="yiro-dialog-body">
+      <div class="recap-card-frame">
+        <p class="muted">Preparing your card…</p>
+        <img id="recapCardImage" alt="Your listening recap card">
+      </div>
+      <div class="yiro-dialog-actions">
+        <button class="btn ghost" type="button" data-close-dialog>Close</button>
+        <a id="recapCardDownload" class="btn">Download</a>
+        <button id="recapCardShareBtn" class="btn btn-primary" type="button">Share</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="joinPlaylistDialog" class="yiro-dialog" aria-labelledby="joinPlaylistName">
+    <div class="yiro-dialog-body">
+      <i class="material-icons join-icon" aria-hidden="true">group_add</i>
+      <h3 id="joinPlaylistName"></h3>
+      <p id="joinPlaylistMeta"></p>
+      <p id="joinPlaylistCounts" class="muted"></p>
+      <div class="yiro-dialog-actions">
+        <button class="btn ghost" type="button" data-close-dialog>Not now</button>
+        <button id="joinPlaylistBtn" class="btn btn-primary" type="button">Join playlist</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- LISTEN TOGETHER OVERLAY -->
   <div id="syncOverlay" class="sync-overlay hidden">

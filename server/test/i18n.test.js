@@ -14,7 +14,7 @@ const placeholders = (text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 const SAME = new Set(["iTunes", "Video", "Yiro", "ID", "••••••••", "http://localhost:8000/api", "Türkçe", "English"]);
 
 test("koddaki her tr() metninin Türkçesi var", () => {
-  const source = ["application.ts", "mediaSession.ts"].map((f) => read(`frontend/src/${f}`)).join("\n");
+  const source = ["application.ts", "mediaSession.ts", "collab.ts", "recap.ts"].map((f) => read(`frontend/src/${f}`)).join("\n");
   const keys = [...source.matchAll(/\btr\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g)].map((m) =>
     m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1)
   );
@@ -42,7 +42,7 @@ test("çeviriler aynı değişkenleri kullanıyor", () => {
 });
 
 test("şablonlarda çevrilmeden bırakılmış İngilizce metin yok", () => {
-  const source = read("frontend/src/application.ts");
+  const source = ["application.ts", "collab.ts", "recap.ts"].map((f) => read(`frontend/src/${f}`)).join("\n");
   const missed = [
     ...source.matchAll(/\s(?:title|placeholder|aria-label|alt)="[A-Za-z][^"$]*"/g),
     ...source.matchAll(/<(?:button|span|div|p|h\d)\b[^<>]*>\s*[A-Z][a-z]+[^<>$`]*<\//g),

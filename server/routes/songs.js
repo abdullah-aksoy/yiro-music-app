@@ -65,8 +65,9 @@ async function relations(userId, ids) {
   );
   const links = await db.all(
     `SELECT ps.song_id, p.id, p.name FROM playlist_songs ps JOIN playlists p ON p.id = ps.playlist_id
-     WHERE p.user_id = ? AND ps.song_id IN (?) ORDER BY p.name`,
-    [userId, ids]
+     WHERE (p.user_id = ? OR p.id IN (SELECT playlist_id FROM playlist_collaborators WHERE user_id = ?))
+       AND ps.song_id IN (?) ORDER BY p.name`,
+    [userId, userId, ids]
   );
   return ids
     .filter((id) => existing.has(id))
