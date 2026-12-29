@@ -9265,3 +9265,47 @@ textarea {
   height: 64px !important;
   flex-shrink: 0;
 }
+
+/* Dil seçimi ve hesap ayarları */
+.language-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.language-picker select {
+  width: auto;
+  min-width: 130px;
+}
+
+.login-language {
+  margin-top: 18px;
+}
+
+.account-settings {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+  padding-bottom: 20px !important;
+}
+
+.account-form {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.account-form .btn {
+  justify-self: start;
+  border-radius: var(--r-full);
+}
+
+.account-danger summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.account-danger .account-form {
+  margin-top: 12px;
+}

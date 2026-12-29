@@ -22,6 +22,8 @@ Birlikte dinleme WebSocket yerine SSE + POST kullanır, çünkü Hostinger web p
 
 Telefona kurulum: Android'de Chrome menüsünden, iPhone'da Paylaş menüsünden "Ana ekrana ekle". Simge ve açılış ayarları `app/static/manifest.webmanifest` içinde.
 
+Diller: arayüz Türkçe ve İngilizce. Kodda metnin İngilizcesi `tr("...")` ile yazılır, Türkçesi `frontend/src/i18n/tr.json` dosyasına eklenir; eksik çeviriyi `npm test` yakalar.
+
 Testler gerçek bir MySQL/MariaDB ister: `TEST_DB_HOST`, `TEST_DB_USER`, `TEST_DB_PASSWORD`, `TEST_DB_NAME` (adı `_test` ile bitmeli, **içi silinir**) ile `npm test`.
 
 Aşağıdaki bölümler eski Python sunucusunu anlatır.

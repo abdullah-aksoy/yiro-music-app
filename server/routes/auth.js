@@ -172,4 +172,26 @@ router.patch("/me", auth.requireUser, async (req, res) => {
   res.json(userOut(await getUser(id)));
 });
 
+async function requirePassword(req, field) {
+  const password = body(req).str(field, { required: true, min: 1, max: 128 });
+  // 401 arayüzde oturumu kapatır; yanlış şifre yalnızca bu isteği reddetmeli.
+  if (!(await auth.verifyPassword(password, req.user.hashed_password))) {
+    throw new HttpError(400, "Current password is incorrect");
+  }
+}
+
+router.put("/password", auth.requireUser, async (req, res) => {
+  const next = body(req).str("new_password", { required: true, min: 6, max: 128 });
+  await requirePassword(req, "current_password");
+  await db.run("UPDATE users SET hashed_password = ? WHERE id = ?", [await auth.hashPassword(next), req.user.id]);
+  res.json({ message: "Password changed" });
+});
+
+/** Kullanıcıya bağlı tablolar ON DELETE CASCADE ile temizlenir. */
+router.delete("/me", auth.requireUser, async (req, res) => {
+  await requirePassword(req, "password");
+  await db.run("DELETE FROM users WHERE id = ?", [req.user.id]);
+  res.status(204).end();
+});
+
 module.exports = router;

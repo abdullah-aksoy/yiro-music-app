@@ -239,3 +239,27 @@ test("arayüz, bozuk istek ve istek sınırı", async () => {
   assert.equal(last.status, 429);
   assert.equal(last.headers.get("retry-after"), "60");
 });
+
+test("şifre değiştirme ve hesap silme", async () => {
+  const user = await t.signUp("gecici");
+  const me = as(user);
+  const playlist = await me("POST", "/playlists", { form: { name: "Silinecek" } });
+  await me("POST", "/favorites/by-itunes", { form: itunes(990), status: 201 });
+
+  const change = (current_password, new_password, status) =>
+    me("PUT", "/auth/password", { json: { current_password, new_password }, status });
+  assert.equal((await change("yanlis1", "yenisifre", 400)).detail, "Current password is incorrect");
+  await change("secret1", "kisa", 422);
+  await change("secret1", "yenisifre", 200);
+  const login = (password, status) =>
+    t.call("POST", "/auth/login", { form: { email: "gecici@example.com", password }, status });
+  await login("secret1", 401);
+  await login("yenisifre", 200);
+
+  await t.call("DELETE", "/auth/me", { json: { password: "yenisifre" }, status: 401 });
+  await me("DELETE", "/auth/me", { json: { password: "secret1" }, status: 400 });
+  await me("DELETE", "/auth/me", { json: { password: "yenisifre" }, status: 204 });
+  await login("yenisifre", 401);
+  await me("GET", "/auth/me", { status: 401 });
+  assert.equal(await t.db.one("SELECT id FROM playlists WHERE id = ?", [playlist.id]), null);
+});
