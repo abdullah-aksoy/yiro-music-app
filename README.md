@@ -10,6 +10,20 @@ Uygulama içerisinden bazı ekran görüntüleri...<br/>
 <br/>
 Spotify benzeri dinleme deneyimi: **FastAPI** API, **PostgreSQL** + **Alembic**, arayüz **Vite + TypeScript** ile derlenir; çıktı `app/static` altına yazılır ve tarayıcıda **http://localhost:8010/ui/** adresinden açılır.
 
+## Hostinger sürümü (Node.js + MySQL)
+
+`yiro.aaksoy.com` bu sürümle çalışır: `server.js` hem API'yi (`/api`) hem arayüzü (`/ui`) sunar. Python, PostgreSQL ve Redis gerekmez.
+
+1. MySQL'de boş bir veritabanı oluştur. Tablolar ilk açılışta `server/schema.sql` dosyasından kurulur.
+2. `.env.hostinger.example` içindeki değerleri Hostinger panelindeki ortam değişkenlerine gir (yerelde `.env` olarak kopyala).
+3. Kurulum: `npm install`, başlatma: `npm start` (giriş dosyası `server.js`). Derlenmiş arayüz repoda hazır; `frontend/src` değişirse `npm run build:ui` çalıştır.
+
+Birlikte dinleme WebSocket yerine SSE + POST kullanır, çünkü Hostinger web planları gelen WebSocket kabul etmez. Oturumlar bellekte tutulur: sunucu yeniden başlarsa açık dinleme oturumları kapanır.
+
+Testler gerçek bir MySQL/MariaDB ister: `TEST_DB_HOST`, `TEST_DB_USER`, `TEST_DB_PASSWORD`, `TEST_DB_NAME` (adı `_test` ile bitmeli, **içi silinir**) ile `npm test`.
+
+Aşağıdaki bölümler eski Python sunucusunu anlatır.
+
 ## Gereksinimler
 
 - Python 3.11+ (veya projeyle uyumlu 3.x)

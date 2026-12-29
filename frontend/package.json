@@ -1,7 +1,7 @@
 {
   "name": "yiro-ui",
   "private": true,
-  "description": "Vite+TS UI build. Ship: npm run build writes ../app/static/app.js. Discover MP4s live in app/static/videos/ (Railway serves /ui/videos/); no copy from this package.",
+  "description": "Vite+TS UI build. Ship: npm run build writes ../app/static/app.js. Discover MP4s live in app/static/videos/ (served at /ui/videos/); no copy from this package.",
   "type": "module",
   "scripts": {
     "build": "vite build",

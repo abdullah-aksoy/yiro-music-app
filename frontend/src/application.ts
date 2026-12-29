@@ -36,6 +36,7 @@ import {
   sanitizeListenTogetherJoinId,
   sanitizeShareNumericId,
 } from "./urlSafe";
+import { SessionSocket } from "./sessionSocket";
 
 /** Pinch zoom (çoklu parmak / gesture) — Android’de sayfa kayması–zoom için. */
 if (typeof document !== "undefined") {
@@ -575,7 +576,8 @@ function clearSession() {
   clearPlaybackSnapshot();
 }
 
-const DEFAULT_API_BASE = "https://spofity-app-production.up.railway.app/api";
+/** API, arayüzle aynı adresten sunulur. */
+const DEFAULT_API_BASE = `${window.location.origin}/api`;
 
 function applyApiBaseUrlFromForm() {
   const n = normalizeApiBaseUrl(el.baseUrl.value);
@@ -2497,21 +2499,10 @@ async function request(path, options: RequestInit & { allowNotFound?: boolean } 
 }
 
 
-function sessionWebSocketUrl(sessionId, token) {
-  const raw = String(state.baseUrl || "").trim().replace(/\/$/, "");
-  if (!raw) throw new Error("API base URL is not configured.");
-
-  let u = new URL(raw.includes("://") ? raw : `https://${raw}`);
-  
-  // Güvenli protokol (wss) Railway için en iyisidir
-  const wsProto = u.protocol === "https:" ? "wss:" : "ws:";
-  
-  // pathPrefix zaten "/api" değerini taşıyor olmalı
-  const pathPrefix = u.pathname.replace(/\/$/, "");
-  const qs = token ? `?token=${encodeURIComponent(token)}` : "";
-
-  // BURASI KRİTİK: "/sessions/ws" kısmını geri ekledik
-  return `${wsProto}//${u.host}${pathPrefix}/sessions/ws/${encodeURIComponent(sessionId)}${qs}`;
+function openSessionSocket(sessionId, token) {
+  const base = String(state.baseUrl || "").trim().replace(/\/$/, "");
+  if (!base) throw new Error("API base URL is not configured.");
+  return new SessionSocket(`${base}/sessions`, sessionId, token);
 }
 
 async function login(email, password) {
@@ -10153,16 +10144,13 @@ renderAnalytics = function() {
       if (state.syncSession.ws) state.syncSession.ws.close();
 
       const token = state.token || localStorage.getItem("spotify_api_token") || "";
-      let wsUrl;
       try {
-        wsUrl = sessionWebSocketUrl(state.syncSession.sessionId, token);
+        state.syncSession.ws = openSessionSocket(state.syncSession.sessionId, token);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         showFlash(msg || "Could not open sync connection.", true);
         return;
       }
-
-      state.syncSession.ws = new WebSocket(wsUrl);
 
       state.syncSession.ws.onopen = () => {
         // Push current playback once so server gets song_id if music was already playing before the session/WS opened.

@@ -1,0 +1,24 @@
+{
+  "name": "yiro-music-app",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Yiro: Express + MySQL API ve Vite arayüzü",
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build:ui": "cd frontend && npm ci && npm run build",
+    "test": "node --test --test-concurrency=1 server/test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
+    "cors": "^2.8.5",
+    "dotenv": "^17.0.0",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.27.0",
+    "nodemailer": "^11.4.1"
+  }
+}
