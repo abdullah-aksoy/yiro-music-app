@@ -18,7 +18,9 @@ function rateLimit(windowMs, max) {
     for (const [ip, times] of hits) if (times.at(-1) < cutoff) hits.delete(ip);
   }, windowMs).unref();
   return (req, res, next) => {
-    const ip = (req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.ip;
+    // cf-connecting-ip'yi Cloudflare yazar; x-forwarded-for'un başını istemci uydurabilir.
+    const ip =
+      req.headers["cf-connecting-ip"] || (req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.ip;
     const now = Date.now();
     const recent = (hits.get(ip) ?? []).filter((t) => t > now - windowMs);
     if (recent.length >= max) {
