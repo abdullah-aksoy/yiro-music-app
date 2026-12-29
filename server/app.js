@@ -6,6 +6,7 @@ const cors = require("cors");
 const express = require("express");
 const { corsAllowedOrigins, PROJECT_ROOT } = require("./config");
 const { HttpError } = require("./lib/http");
+const { versionedIndex } = require("./lib/ui");
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const HOUR_MS = 3_600_000;
@@ -71,9 +72,15 @@ function createApp() {
   api.use(require("./routes/social"));
   app.use("/api", api);
 
+  const staticDir = path.join(PROJECT_ROOT, "app/static");
+  const indexHtml = versionedIndex(staticDir);
+  app.get(["/ui/", "/ui/index.html"], (req, res, next) => {
+    if (!req.path.endsWith("/") && !req.path.endsWith(".html")) return next(); // /ui -> /ui/ yönlendirmesi
+    res.set("Cache-Control", "no-cache").type("html").send(indexHtml);
+  });
   app.use(
     "/ui",
-    express.static(path.join(PROJECT_ROOT, "app/static"), {
+    express.static(staticDir, {
       setHeaders: (res, file) => {
         const isVideo = /\.(mp4|webm|m4v)$/i.test(file);
         res.set("Cache-Control", isVideo ? "public, max-age=604800" : "no-cache");

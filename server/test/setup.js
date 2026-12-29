@@ -56,7 +56,7 @@ function fakeItunes(req, res) {
     const ids = q.get("id") === "900" ? [501, 502, 503] : [501, 502];
     results = ids.map((id) => track(id, `Şarkı ${id}`));
   } else {
-    results = [track(Number(q.get("id")), `Şarkı ${q.get("id")}`)];
+    results = q.get("id").split(",").map((id) => track(Number(id), `Şarkı ${id}`));
   }
   res.setHeader("Content-Type", "text/javascript");
   res.end(JSON.stringify({ resultCount: results.length, results }));

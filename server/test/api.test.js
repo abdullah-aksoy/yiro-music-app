@@ -44,7 +44,7 @@ test("kayıt, giriş ve profil", async () => {
 });
 
 test("şifre sıfırlama", async () => {
-  await t.call("POST", "/auth/forgot-password", { form: { email: "yok@example.com" }, status: 202 });
+  await t.call("POST", "/auth/forgot-password", { form: { email: "yok@example.com" }, status: 503 });
   await t.call("POST", "/auth/forgot-password", { form: { email: "veli@example.com" }, status: 503 });
   const token = "test-reset-token";
   const hash = require("node:crypto").createHash("sha256").update(token).digest("hex");
@@ -204,7 +204,10 @@ test("kuyruk, koleksiyon, takip ve ses ayarı", async () => {
 test("keşfet", async () => {
   const me = as(ali);
   const [first] = await me("GET", "/discover/feed");
-  assert.match(first.video_url, /^\/ui\/videos\//);
+  // Klip dosyaları depoda yok: yerine iTunes önizlemesi ve kapak gelir.
+  assert.equal(first.video_url ?? first.audio_url, "https://audio/p.m4a");
+  assert.match(first.poster_url, /600x600bb/);
+  assert.equal(first.is_preview, true);
   const path = `/discover/samples/${first.id}`;
   assert.deepEqual(await me("POST", `${path}/like`), { active: true, likes_count: 1, saves_count: null });
   assert.equal((await me("POST", `${path}/like`)).active, false);
@@ -225,7 +228,7 @@ test("keşfet", async () => {
 test("arayüz, bozuk istek ve istek sınırı", async () => {
   const root = await fetch(`${t.base}/`);
   assert.equal(root.url, `${t.base}/ui/`);
-  assert.match(await root.text(), /app\.js/);
+  assert.match(await root.text(), /app\.js\?v=[0-9a-f]{12}"/);
   assert.equal((await t.call("GET", "/yok", { status: 404 })).detail, "Not Found");
   const headers = { "Content-Type": "application/json", "X-Forwarded-For": "9.9.9.9" };
   const post = (body) => fetch(`${t.base}/api/auth/login`, { method: "POST", headers, body });

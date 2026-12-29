@@ -8,6 +8,9 @@ const text = (link) =>
   `You requested a password reset.\n\nOpen this link to reset your password:\n${link}\n\n` +
   "If you did not request this, you can ignore this message.";
 
+const isConfigured = () =>
+  Boolean(settings.resendApiKey || (settings.smtp.host && settings.smtp.from));
+
 async function sendPasswordReset(to, link) {
   const { smtp } = settings;
   if (settings.resendApiKey) {
@@ -42,4 +45,4 @@ async function sendPasswordReset(to, link) {
     .sendMail({ from: smtp.from, to, subject: SUBJECT, text: text(link) });
 }
 
-module.exports = { sendPasswordReset };
+module.exports = { isConfigured, sendPasswordReset };

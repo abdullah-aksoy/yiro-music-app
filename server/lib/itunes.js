@@ -65,6 +65,10 @@ async function lookupSong(trackId) {
   return songs.find((i) => Number(i.trackId) === Number(trackId)) ?? songs[0] ?? null;
 }
 
+/** Birden çok şarkı ve klibi tek istekte getirir (Apple sınırı 200). */
+const lookupMany = (ids) =>
+  results(lookupUrl(ids.slice(0, 200).join(","), { country: settings.itunesCountry }));
+
 const TREND_SEEDS = [
   "turkiye top songs",
   "turkce pop",
@@ -161,6 +165,7 @@ module.exports = {
   upgradeArtwork,
   searchSongs,
   lookupSong,
+  lookupMany,
   trendingArtists,
   findArtist,
   artistSongs,

@@ -6,7 +6,7 @@ const { settings } = require("../config");
 const { db, isDuplicate } = require("../db");
 const auth = require("../lib/auth");
 const { HttpError, invalid, body } = require("../lib/http");
-const { sendPasswordReset } = require("../lib/mailer");
+const { isConfigured, sendPasswordReset } = require("../lib/mailer");
 
 const router = Router();
 
@@ -69,7 +69,12 @@ router.post("/token", async (req, res) => {
 });
 
 router.post("/forgot-password", async (req, res) => {
-  const user = await userByEmail(body(req).email("email"));
+  const email = body(req).email("email");
+  // Hesap sorgusundan önce: hata yalnız kayıtlı adreslerde çıkarsa hesabın varlığı anlaşılır.
+  if (!isConfigured()) {
+    throw new HttpError(503, "Password reset e-mails are not set up yet. Please contact the site owner.");
+  }
+  const user = await userByEmail(email);
   if (user) {
     const token = crypto.randomBytes(32).toString("base64url");
     const now = new Date();

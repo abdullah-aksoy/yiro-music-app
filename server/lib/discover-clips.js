@@ -40,6 +40,7 @@ function loadCatalog() {
       video_url,
       hls_url: absoluteHls ?? (item.hls ? clipUrl(item.hls) : null),
       itunes_track_id: toInt(item.itunes_track_id ?? null),
+      itunes_video_id: toInt(item.itunes_video_id ?? null),
       sort_order: toInt(item.sort_order ?? 0) ?? 0,
     });
   }

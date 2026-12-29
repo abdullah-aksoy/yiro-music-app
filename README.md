@@ -79,7 +79,7 @@ npm install
 npm run build
 ```
 
-Çıktı: `app/static/app.js`. Discover videoları için dosyaları `app/static/videos/` altına koyabilirsin; uygulama bunları `/ui/videos/` üzerinden sunar.
+Çıktı: `app/static/app.js`. Discover videoları için dosyaları `app/static/videos/` altına koyabilirsin; uygulama bunları `/ui/videos/` üzerinden sunar. Dosyası olmayan kliplerde Apple Music klip önizlemesi, o da yoksa kapakla birlikte ses önizlemesi oynar.
 
 Sadece UI kodunda çalışmak için: `cd frontend` → `npm run dev` (ayrıntı `frontend/vite.config.ts`).
 

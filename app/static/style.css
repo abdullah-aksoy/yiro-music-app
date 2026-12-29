@@ -3188,48 +3188,19 @@ select {
   margin-top: 2px;
 }
 
-/* Legacy classes kept for compat but not used in new layout */
-.artist-album-row {
-  display: none;
-}
-
-.artist-album-main {
+.artist-album-card-actions {
   display: flex;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-  flex: 1;
-}
-
-.artist-album-row .item-actions {
-  padding-left: 60px;
   gap: 4px;
-  flex-wrap: wrap;
+  margin-top: 6px;
 }
 
-.artist-album-artwork {
-  width: 50px;
-  height: 50px;
-  border-radius: 2px;
-  background: var(--card-bg);
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.4);
+.artist-album-card.active .artist-album-card-title {
+  color: var(--accent);
 }
 
-.artist-album-artwork img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.artist-album-content {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
+.artist-album-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* ---- Artist section header with nav arrows (reused for both Songs & Albums) ---- */
@@ -7719,6 +7690,38 @@ body.queue-open {
   height: 100%;
   object-fit: cover;
   background: #000;
+}
+
+.discover-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) brightness(0.55);
+  transform: scale(1.15);
+}
+
+.discover-cover {
+  display: none;
+}
+
+.discover-audio-only .discover-cover:not(.hidden) {
+  display: block;
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 72%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  transform: translate(-50%, -50%);
+}
+
+/* Official clip previews are landscape: show the whole frame over the artwork. */
+#discoverView .discover-preview .discover-main-video {
+  object-fit: contain;
+  background: transparent;
 }
 
 .discover-reel-gradient {

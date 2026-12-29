@@ -1279,10 +1279,6 @@ async function playDiscoverSampleInFullPlayer() {
   }
   const videoUrl = resolveDiscoverVideoUrl(String(sample.video_url || "").trim());
   const hlsEarly = sample.hls_url ? resolveDiscoverVideoUrl(String(sample.hls_url).trim()) : "";
-  if (!videoUrl && !hlsEarly) {
-    showFlash("No video for this clip.", true);
-    return;
-  }
   let song;
   try {
     song = await resolveSongForDiscoverSample(sample);
@@ -1292,6 +1288,12 @@ async function playDiscoverSampleInFullPlayer() {
   }
   if (!song || !song.id) {
     showFlash("Could not match this clip to a song.", true);
+    return;
+  }
+  if (!videoUrl && !hlsEarly) {
+    // No clip for this song: play its audio instead of refusing.
+    await playSong(song);
+    openFullPlayer();
     return;
   }
 
@@ -1405,6 +1407,24 @@ function updateDiscoverChrome() {
   }
 }
 
+/** Artwork behind the reel: fills the letterbox around a clip preview, or stands in when there is only audio. */
+function updateDiscoverPoster(sample) {
+  const url = sample?.is_preview ? resolveArtworkUrl(sample.poster_url) : "";
+  el.discoverReelStage?.classList.toggle("discover-preview", Boolean(sample?.is_preview));
+  el.discoverReelStage?.classList.toggle("discover-audio-only", Boolean(sample) && !sample.video_url && !sample.hls_url);
+  for (const img of [el.discoverBackdrop, el.discoverCover]) {
+    if (!img) {
+      continue;
+    }
+    if (url) {
+      img.src = url;
+    } else {
+      img.removeAttribute("src");
+    }
+    img.classList.toggle("hidden", !url);
+  }
+}
+
 function syncDiscoverMainVideo() {
   const v = el.discoverMainVideo;
   const s = getActiveDiscoverSample();
@@ -1417,9 +1437,15 @@ function syncDiscoverMainVideo() {
   v.ontimeupdate = null;
   v.onended = null;
   v.preload = "auto";
-  const mp4Url = resolveDiscoverVideoUrl(String(s.video_url || "").trim());
+  updateDiscoverPoster(s);
+  const mp4Url = resolveDiscoverVideoUrl(String(s.video_url || s.audio_url || "").trim());
   const hlsUrl = s.hls_url ? resolveDiscoverVideoUrl(String(s.hls_url).trim()) : "";
   if (!mp4Url && !hlsUrl) {
+    // Drop the previous clip so it does not keep playing under this one's title.
+    teardownDiscoverMedia("reel");
+    v.pause();
+    v.removeAttribute("src");
+    v.load();
     return;
   }
   void loadDiscoverMedia("reel", v, mp4Url, hlsUrl || null).then(() => {
@@ -1459,10 +1485,10 @@ function scheduleDiscoverNeighborPrefetch() {
     const i = (((Number(state.discoverActiveIndex) || 0) % n) + n) % n;
     const urls = [];
     const next = list[(i + 1) % n];
-    urls.push(resolveDiscoverVideoUrl(String(next.video_url || "").trim()));
+    urls.push(resolveDiscoverVideoUrl(String(next.video_url || next.audio_url || "").trim()));
     if (n > 2) {
       const next2 = list[(i + 2) % n];
-      urls.push(resolveDiscoverVideoUrl(String(next2.video_url || "").trim()));
+      urls.push(resolveDiscoverVideoUrl(String(next2.video_url || next2.audio_url || "").trim()));
     }
     warmDiscoverNeighboringClips(urls);
   };
@@ -2020,7 +2046,13 @@ function renderArtistDiscoverVideos() {
     vid.muted = true;
     vid.setAttribute("playsinline", "");
     vid.preload = "metadata";
-    vid.src = resolveDiscoverVideoUrl(String(v.video_url || ""));
+    const thumbSrc = resolveDiscoverVideoUrl(String(v.video_url || ""));
+    if (v.poster_url) {
+      vid.poster = resolveArtworkUrl(v.poster_url);
+    }
+    if (thumbSrc) {
+      vid.src = thumbSrc;
+    }
     const playIc = document.createElement("div");
     playIc.className = "artist-video-play-icon";
     playIc.innerHTML = `<i class="material-icons">play_circle</i>`;
@@ -4768,7 +4800,6 @@ function switchArtistDetailTab(tabName) {
   state.artistDetailTab = isSongsTab ? "songs" : "albums";
   el.artistSongsSection?.classList.remove("hidden");
   el.artistAlbumsSection?.classList.remove("hidden");
-  el.artistTracksSection?.classList.remove("hidden");
   el.artistSongsSection?.classList.toggle("active", isSongsTab);
   el.artistAlbumsSection?.classList.toggle("active", !isSongsTab);
   el.artistSongsTabBtn?.classList.toggle("active", isSongsTab);
@@ -5169,6 +5200,7 @@ function renderArtistAlbums() {
   } else {
     el.artistAlbumsList.classList.remove("artist-slide-left", "artist-slide-right");
   }
+  const railScroll = el.artistAlbumsList.scrollLeft;
   el.artistAlbumsList.innerHTML = "";
   for (const album of albumsToRender) {
     const albumCollectionId = getAlbumCollectionId(album);
@@ -5176,110 +5208,88 @@ function renderArtistAlbums() {
     const albumArtist = getAlbumDisplayArtist(album);
     const artworkUrl = resolveArtworkUrl(album.artwork_url);
     const row = document.createElement("article");
-    row.className = "list-item artist-album-row";
-    row.classList.add("clickable");
+    row.className = "artist-album-card";
+    row.tabIndex = 0;
     row.classList.toggle(
       "active",
-      state.selectedArtistAlbum && getAlbumCollectionId(state.selectedArtistAlbum) === albumCollectionId
+      Boolean(state.selectedArtistAlbum) && getAlbumCollectionId(state.selectedArtistAlbum) === albumCollectionId
     );
-    row.innerHTML = `
-      <div class="artist-album-main">
-        <div class="artist-album-artwork">
-          ${
-            artworkUrl
-              ? `<img src="${artworkUrl}" alt="${albumTitle} artwork" loading="lazy" referrerpolicy="no-referrer">`
-              : artworkFallbackMarkup({ title: albumTitle, artist: albumArtist })
-          }
-        </div>
-        <div class="artist-album-content">
-          <div class="song-title">${albumTitle}</div>
-          <div class="song-meta">${albumArtist}</div>
-          <div class="song-meta">${Number(album.track_count || 0)} tracks</div>
-        </div>
-      </div>
-      <div class="item-actions"></div>
-    `;
-    const artworkContainer = row.querySelector(".artist-album-artwork");
-    const artworkImage = artworkContainer ? artworkContainer.querySelector("img") : null;
-    if (artworkContainer && artworkImage) {
-      artworkImage.addEventListener("error", () => {
-        artworkContainer.innerHTML = artworkFallbackMarkup({ title: albumTitle, artist: albumArtist });
-      });
+    const artwork = document.createElement("div");
+    artwork.className = "artist-album-card-artwork";
+    const showFallback = () => {
+      artwork.innerHTML = artworkFallbackMarkup({ title: albumTitle, artist: albumArtist });
+    };
+    if (artworkUrl) {
+      const img = document.createElement("img");
+      img.src = artworkUrl;
+      img.alt = `${albumTitle} artwork`;
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", showFallback);
+      artwork.appendChild(img);
+    } else {
+      showFallback();
     }
-    const actions = row.querySelector(".item-actions");
-    const openBtn = document.createElement("button");
-    openBtn.className = "btn ghost";
-    openBtn.type = "button";
-    openBtn.textContent = "Show Tracks";
-    openBtn.addEventListener(
-      "click",
-      safeAsyncAction((event) => {
-        event?.stopPropagation();
-        return openArtistAlbum(album, { anchorElement: openBtn });
-      }, { button: openBtn })
+    const titleEl = document.createElement("div");
+    titleEl.className = "artist-album-card-title";
+    titleEl.textContent = albumTitle;
+    titleEl.title = albumTitle;
+    const metaEl = document.createElement("div");
+    metaEl.className = "artist-album-card-year";
+    const year = String(album.release_date || "").slice(0, 4);
+    const trackCount = Number(album.track_count || 0);
+    metaEl.textContent = [year, `${trackCount} ${trackCount === 1 ? "track" : "tracks"}`].filter(Boolean).join(" • ");
+    const actions = document.createElement("div");
+    actions.className = "artist-album-card-actions";
+    const addAction = (icon, label, run) => {
+      const btn = document.createElement("button");
+      btn.className = "btn ghost icon-btn";
+      btn.type = "button";
+      btn.title = label;
+      btn.setAttribute("aria-label", `${label}: ${albumTitle}`);
+      btn.innerHTML = `<i class="material-icons">${icon}</i>`;
+      btn.addEventListener(
+        "click",
+        safeAsyncAction((event) => {
+          event?.stopPropagation();
+          return run();
+        }, { button: btn })
+      );
+      actions.appendChild(btn);
+    };
+    addAction("play_arrow", "Play album", () => playAlbum(album));
+    addAction("bookmark_border", "Save album", () => saveAlbumToLibrary(albumTitle, albumArtist));
+    addAction("share", "Share album", () =>
+      shareAlbum({ collection_id: albumCollectionId, title: albumTitle, artist: albumArtist })
     );
-    actions.appendChild(openBtn);
-    const saveAlbumBtn = document.createElement("button");
-    saveAlbumBtn.className = "btn ghost";
-    saveAlbumBtn.type = "button";
-    saveAlbumBtn.textContent = "Save Album";
-    saveAlbumBtn.addEventListener(
-      "click",
-      safeAsyncAction((event) => {
-        event?.stopPropagation();
-        return saveAlbumToLibrary(albumTitle, albumArtist);
-      }, { button: saveAlbumBtn })
-    );
-    actions.appendChild(saveAlbumBtn);
-    const shareAlbumBtn = document.createElement("button");
-    shareAlbumBtn.className = "btn ghost icon-btn btn-share";
-    shareAlbumBtn.type = "button";
-    shareAlbumBtn.innerHTML = '<i class="material-icons">share</i>';
-    shareAlbumBtn.title = "Share album";
-    shareAlbumBtn.setAttribute("aria-label", "Share album");
-    shareAlbumBtn.addEventListener(
-      "click",
-      safeAsyncAction((event) => {
-        event?.stopPropagation();
-        return shareAlbum({
-          collection_id: albumCollectionId,
-          title: albumTitle,
-          artist: albumArtist,
-        });
-      }, { button: shareAlbumBtn }),
-    );
-    actions.appendChild(shareAlbumBtn);
-    const playAlbumBtn = document.createElement("button");
-    playAlbumBtn.className = "btn primary";
-    playAlbumBtn.type = "button";
-    playAlbumBtn.innerHTML = '<i class="material-icons" style="font-size:16px;vertical-align:middle;margin-right:3px">play_arrow</i>Play Album';
-    playAlbumBtn.addEventListener(
-      "click",
-      safeAsyncAction((event) => {
-        event?.stopPropagation();
-        return playAlbum(album, { button: playAlbumBtn });
-      }, { button: playAlbumBtn })
-    );
-    actions.appendChild(playAlbumBtn);
+    row.append(artwork, titleEl, metaEl, actions);
+    const openAlbum = () => void safeAsyncAction(() => openArtistAlbum(album, { anchorElement: row }))();
     row.addEventListener("click", (event) => {
-      if (event.target instanceof HTMLElement && event.target.closest("button, select, input, a")) {
+      if (event.target instanceof HTMLElement && event.target.closest("button")) {
         return;
       }
-      void safeAsyncAction(() => openArtistAlbum(album, { anchorElement: row }))();
+      openAlbum();
+    });
+    row.addEventListener("keydown", (event) => {
+      if (event.target === row && event.key === "Enter") {
+        openAlbum();
+      }
     });
     el.artistAlbumsList.appendChild(row);
   }
+  el.artistAlbumsList.scrollLeft = railScroll;
   updateArtistAlbumsPageNav(filteredAlbums.length);
 }
 
 function renderArtistAlbumTracks() {
+  el.artistTracksSection?.classList.toggle("hidden", !state.selectedArtistAlbum);
   if (!state.selectedArtistAlbum) {
     el.artistAlbumTracksTitle.classList.add("hidden");
     renderEmpty(el.artistAlbumTracksList, "Select an album to list tracks.");
     return;
   }
   el.artistAlbumTracksTitle.classList.remove("hidden");
-  el.artistAlbumTracksTitle.textContent = `Album Tracks: ${getAlbumDisplayTitle(state.selectedArtistAlbum)}`;
+  el.artistAlbumTracksTitle.textContent = getAlbumDisplayTitle(state.selectedArtistAlbum);
   if (state.artistAlbumTracks.length === 0) {
     renderEmpty(el.artistAlbumTracksList, "No tracks found for this album.");
     return;
@@ -5315,7 +5325,7 @@ function renderArtistAlbumTracks() {
 function focusArtistTracksPanel(anchorElement) {
   const targetTitle = el.artistAlbumTracksTitle;
   const firstTrack = el.artistAlbumTracksList?.querySelector(".list-item");
-  const target = firstTrack || targetTitle || el.artistTracksSection;
+  const target = el.artistTracksSection || targetTitle || firstTrack;
   if (!(target instanceof HTMLElement)) {
     return;
   }
@@ -9225,6 +9235,13 @@ function renderSkeletonRail(container, count, type) {
   }
 }
 
+function renderRailEmpty(container, message) {
+  const note = document.createElement("div");
+  note.className = "empty";
+  note.textContent = message;
+  container.replaceChildren(note);
+}
+
 function buildMediaCard(song, opts = {}) {
   const artworkUrl = resolveArtworkUrl(song.artwork_url);
   const card = document.createElement("article");
@@ -9509,7 +9526,7 @@ function renderForYouJumpBackIn() {
   // Use recent history entries as "jump back in"
   const recent = (state.history || []).slice(0, 6);
   if (recent.length === 0) {
-    renderSkeletonRail(elNew.forYouJumpBackIn, 3, "jumpback");
+    renderRailEmpty(elNew.forYouJumpBackIn, "Songs you play will show up here.");
     return;
   }
   elNew.forYouJumpBackIn.innerHTML = "";
@@ -9624,7 +9641,7 @@ function renderForYouRecentlyPlayed() {
     return true;
   }).slice(0, 20);
   if (recent.length === 0) {
-    renderSkeletonRail(elNew.forYouRecentlyPlayed, 5, "circle");
+    renderRailEmpty(elNew.forYouRecentlyPlayed, "Nothing played yet. Search for a song to get started.");
     return;
   }
   elNew.forYouRecentlyPlayed.innerHTML = "";

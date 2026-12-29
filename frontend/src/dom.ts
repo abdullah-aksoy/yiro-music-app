@@ -59,6 +59,8 @@ export const el = {
   discoverView: document.getElementById("discoverView"),
   discoverReelWrap: document.getElementById("discoverReelWrap"),
   discoverReelStage: document.getElementById("discoverReelStage"),
+  discoverBackdrop: document.getElementById("discoverBackdrop"),
+  discoverCover: document.getElementById("discoverCover"),
   discoverMainVideo: document.getElementById("discoverMainVideo"),
   discoverEmptyState: document.getElementById("discoverEmptyState"),
   discoverTabForYou: document.getElementById("discoverTabForYou"),

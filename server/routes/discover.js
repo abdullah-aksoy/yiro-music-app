@@ -4,6 +4,7 @@ const { Router } = require("express");
 const { db, isDuplicate } = require("../db");
 const { requireUser } = require("../lib/auth");
 const { loadCatalog } = require("../lib/discover-clips");
+const { resolveMedia } = require("../lib/discover-media");
 const { HttpError, body, query, pathId } = require("../lib/http");
 const itunes = require("../lib/itunes");
 const { getOrCreateSong } = require("../lib/songs");
@@ -21,7 +22,7 @@ async function ensureRow(id) {
   if (row) return row;
   const clip = inCatalog(id);
   if (!clip) throw new HttpError(404, "Sample not found");
-  const { hls_url: _hls, ...columns } = clip;
+  const { hls_url: _hls, itunes_video_id: _video, ...columns } = clip;
   await db.run("INSERT INTO discover_samples SET ?", [columns]).catch((err) => {
     if (!isDuplicate(err)) throw err;
   });
@@ -86,21 +87,21 @@ async function samplesOut(userId, samples) {
   if (!samples.length) return [];
   const ids = samples.map((s) => s.id);
   linkSamples(ids);
-  const [rows, likes, saves, comments, liked, saved] = await Promise.all([
+  const [rows, likes, saves, comments, liked, saved, media] = await Promise.all([
     db.all("SELECT id, itunes_track_id, song_id FROM discover_samples WHERE id IN (?)", [ids]),
     countBySample("discover_sample_likes", ids),
     countBySample("discover_sample_saves", ids),
     countBySample("discover_sample_comments", ids),
     mine("discover_sample_likes", userId, ids),
     mine("discover_sample_saves", userId, ids),
+    resolveMedia(samples, loadCatalog() ?? []),
   ]);
   const stored = new Map(rows.map((r) => [r.id, r]));
   return samples.map((s) => ({
     id: s.id,
     artist_name: s.artist_name,
     title: s.title,
-    video_url: s.video_url,
-    hls_url: s.hls_url ?? null,
+    ...media.get(s.id),
     itunes_track_id: stored.get(s.id)?.itunes_track_id ?? s.itunes_track_id,
     song_id: stored.get(s.id)?.song_id ?? null,
     sort_order: s.sort_order,
@@ -141,7 +142,9 @@ router.get("/video-for-song/:id", async (req, res) => {
   ]);
   if (!row) throw new HttpError(404, "No discover clip linked to this song");
   const clip = inCatalog(row.id) ?? row;
-  res.json({ video_url: clip.video_url, hls_url: clip.hls_url ?? null, discover_sample_id: row.id });
+  const media = (await resolveMedia([clip], loadCatalog() ?? [])).get(clip.id);
+  if (!media.video_url && !media.hls_url) throw new HttpError(404, "No video for this clip");
+  res.json({ video_url: media.video_url, hls_url: media.hls_url, discover_sample_id: row.id });
 });
 
 router.get("/samples/:id", async (req, res) => {
