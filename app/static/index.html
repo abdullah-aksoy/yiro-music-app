@@ -5,11 +5,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Yiro</title>
-  <link rel="icon" type="image/png" href="./yiro-logo.png">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Yiro">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -22,7 +28,7 @@
     <div class="login-shell">
       <div class="login-hero">
         <div class="login-brand">
-          <img class="login-logo" src="./yiro-logo.png" alt="Yiro">
+          <img class="login-logo" src="./yiro-wordmark.svg" alt="Yiro">
           <p class="login-tagline">Music. Redefined.</p>
         </div>
         <p class="login-hero-copy">
@@ -90,7 +96,7 @@
   <div id="appShell" class="layout hidden">
     <aside class="sidebar">
       <div class="brand">
-        <img class="brand-logo" src="./yiro-logo.png" alt="Yiro">
+        <img class="brand-logo" src="./yiro-wordmark.svg" alt="Yiro">
         <button id="sidebarToggleBtn" class="btn ghost sidebar-toggle-btn" type="button" title="Toggle sidebar">
           <i class="material-icons" style="font-size:18px">menu</i>
         </button>
@@ -155,6 +161,7 @@
 
     <main class="main">
       <header class="topbar card">
+        <img class="topbar-logo" src="./yiro-wordmark.svg" alt="Yiro">
         <div id="userOverviewPanel" class="section-primary hidden">
           <h3 id="welcomeTitle">Welcome</h3>
           <p id="welcomeMeta" class="muted"></p>

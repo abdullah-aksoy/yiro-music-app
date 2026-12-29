@@ -2745,12 +2745,12 @@ function buildGeneratedAvatarUrl(displayName) {
   for (let index = 0; index < seed.length; index += 1) {
     hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
   }
-  const hue = hash % 360;
+  const lightness = 18 + (hash % 5) * 6;
   const initial = safeName[0] ? safeName[0].toUpperCase() : "U";
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
-      <rect width="72" height="72" rx="36" fill="hsl(${hue} 55% 32%)" />
-      <text x="36" y="43" text-anchor="middle" fill="#eaf6ff" font-size="30" font-family="Inter,Arial,sans-serif" font-weight="700">${initial}</text>
+      <rect width="72" height="72" rx="36" fill="hsl(0 0% ${lightness}%)" />
+      <text x="36" y="43" text-anchor="middle" fill="#fff" font-size="30" font-family="Inter,Arial,sans-serif" font-weight="700">${initial}</text>
     </svg>
   `;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -3213,7 +3213,7 @@ function syncLikeButtonsUI() {
     isFav = state.favoriteTogglePending.wantFav;
   }
   const html = isFav
-    ? '<i class="material-icons" style="color:var(--ytm-brand-color, #1db954);">favorite</i>'
+    ? '<i class="material-icons" style="color:var(--accent);">favorite</i>'
     : '<i class="material-icons">favorite_border</i>';
 
   if (el.playerLikeBtn) el.playerLikeBtn.innerHTML = html;
@@ -4032,8 +4032,12 @@ async function openAddToPlaylistPickerInline(song, actions, options) {
 function buildSongItem(song, options = {}) {
   const wrap = document.createElement("article");
   wrap.className = "list-item";
-  const idText = song.id ? `#${song.id}` : "external";
   const sourceBadge = sourceBadgeFromSong(song);
+  // iTunes varsayılan kaynak; etiket yalnızca farklı kaynaklarda bilgi taşır.
+  const sourcePillHtml =
+    sourceBadge.className === "source-itunes"
+      ? ""
+      : ` <span class="source-pill ${sourceBadge.className}">${sourceBadge.label}</span>`;
   const relation = options.relation || null;
   const titlePills = [];
   if (relation && relation.favorited) {
@@ -4061,7 +4065,7 @@ function buildSongItem(song, options = {}) {
         }
       </div>
       <div class="song-content">
-        <div class="song-title">${song.title || "Unknown"} <span class="muted">(${idText})</span> <span class="source-pill ${sourceBadge.className}">${sourceBadge.label}</span>${titlePillsHtml}</div>
+        <div class="song-title">${song.title || "Unknown"}${sourcePillHtml}${titlePillsHtml}</div>
         <div class="song-meta">${songLine(song)}</div>
         <div class="item-actions"></div>
       </div>
@@ -5541,19 +5545,34 @@ function renderHistory() {
     const sourceType = sourceTypeFromSong(song || item);
     const source = sourceType === "local" ? "LOCAL" : sourceType === "remote" ? "REMOTE" : "ITUNES";
     const row = document.createElement("article");
-    row.className = "list-item";
+    row.className = "list-item history-item";
+    const artworkUrl = resolveArtworkUrl(song?.artwork_url || item.track_artwork_url);
+    const fallbackHtml = artworkFallbackMarkup({ title, artist });
+    const playedAt = new Date(item.listened_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     row.innerHTML = `
-      <div class="song-title">${title}</div>
-      <div class="song-meta">${artist} - ${source}</div>
-      <div class="song-meta">Played at ${new Date(item.listened_at).toLocaleString()}</div>
-      <div class="song-meta">Listened ${formatDuration(item.listened_duration_ms)} (${item.listened_duration_ms} ms)</div>
+      <div class="song-artwork">${
+        artworkUrl
+          ? `<img src="${artworkUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+          : fallbackHtml
+      }</div>
+      <div class="history-item-copy">
+        <div class="song-title">${title}</div>
+        <div class="song-meta">${artist}${source === "ITUNES" ? "" : ` • ${source}`}</div>
+        <div class="song-meta history-item-when">${playedAt} • ${formatDuration(item.listened_duration_ms)}</div>
+      </div>
       <div class="item-actions"></div>
     `;
+    const artwork = row.querySelector(".song-artwork");
+    artwork?.querySelector("img")?.addEventListener("error", () => {
+      artwork.innerHTML = fallbackHtml;
+    });
     const actions = row.querySelector(".item-actions");
     const removeBtn = document.createElement("button");
-    removeBtn.className = "btn ghost";
+    removeBtn.className = "btn ghost icon-btn";
     removeBtn.type = "button";
-    removeBtn.textContent = "Delete";
+    removeBtn.title = "Delete";
+    removeBtn.setAttribute("aria-label", "Delete");
+    removeBtn.innerHTML = '<i class="material-icons">delete_outline</i>';
     removeBtn.addEventListener("click", safeAsyncAction(() => deleteHistoryItem(item.id), { button: removeBtn }));
     actions.appendChild(removeBtn);
     el.historyList.appendChild(row);
@@ -9210,18 +9229,18 @@ function renderBrowseGenreTracksPanel() {
 
 /* Moods & Activities data — genre-like categories with colors and icons */
 const MOODS_DATA = [
-  { name: "Workout", icon: "fitness_center", bg: "linear-gradient(135deg, #e53935, #b71c1c)" },
-  { name: "Focus", icon: "psychology", bg: "linear-gradient(135deg, #1e88e5, #0d47a1)" },
-  { name: "Party", icon: "celebration", bg: "linear-gradient(135deg, #f9a825, #e65100)" },
-  { name: "Chill", icon: "spa", bg: "linear-gradient(135deg, #26a69a, #00695c)" },
-  { name: "Driving", icon: "directions_car", bg: "linear-gradient(135deg, #5e35b1, #311b92)" },
-  { name: "Romance", icon: "favorite", bg: "linear-gradient(135deg, #ec407a, #880e4f)" },
-  { name: "Sleep", icon: "bedtime", bg: "linear-gradient(135deg, #3949ab, #1a237e)" },
-  { name: "Pop", icon: "star", bg: "linear-gradient(135deg, #00bcd4, #006064)" },
-  { name: "Rock", icon: "music_note", bg: "linear-gradient(135deg, #ff7043, #bf360c)" },
-  { name: "Hip Hop", icon: "headphones", bg: "linear-gradient(135deg, #ab47bc, #4a148c)" },
-  { name: "Electronic", icon: "equalizer", bg: "linear-gradient(135deg, #00e676, #1b5e20)" },
-  { name: "Jazz", icon: "piano", bg: "linear-gradient(135deg, #8d6e63, #3e2723)" },
+  { name: "Workout", icon: "fitness_center", bg: "linear-gradient(135deg, #4a4a4a, #111111)" },
+  { name: "Focus", icon: "psychology", bg: "linear-gradient(135deg, #333333, #111111)" },
+  { name: "Party", icon: "celebration", bg: "linear-gradient(135deg, #555555, #111111)" },
+  { name: "Chill", icon: "spa", bg: "linear-gradient(135deg, #2a2a2a, #111111)" },
+  { name: "Driving", icon: "directions_car", bg: "linear-gradient(135deg, #444444, #111111)" },
+  { name: "Romance", icon: "favorite", bg: "linear-gradient(135deg, #3a3a3a, #111111)" },
+  { name: "Sleep", icon: "bedtime", bg: "linear-gradient(135deg, #4a4a4a, #111111)" },
+  { name: "Pop", icon: "star", bg: "linear-gradient(135deg, #333333, #111111)" },
+  { name: "Rock", icon: "music_note", bg: "linear-gradient(135deg, #555555, #111111)" },
+  { name: "Hip Hop", icon: "headphones", bg: "linear-gradient(135deg, #2a2a2a, #111111)" },
+  { name: "Electronic", icon: "equalizer", bg: "linear-gradient(135deg, #444444, #111111)" },
+  { name: "Jazz", icon: "piano", bg: "linear-gradient(135deg, #3a3a3a, #111111)" },
 ];
 
 function renderSkeletonRail(container, count, type) {
@@ -9595,7 +9614,7 @@ function renderForYouMixes() {
     if (!genreMap.has(genre)) genreMap.set(genre, []);
     genreMap.get(genre).push(song);
   }
-  const mixColors = ["#e53935", "#1e88e5", "#43a047", "#f9a825", "#8e24aa", "#00acc1"];
+  const mixColors = ["#3a3a3a", "#4a4a4a", "#333333", "#555555", "#2a2a2a", "#444444"];
   elNew.forYouMixes.innerHTML = "";
   let colorIdx = 0;
   if (elNew.forYouMixesTitle && state.user && state.user.username) {
