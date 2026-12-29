@@ -6134,6 +6134,7 @@ body.queue-open {
 .sync-chat-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -8877,9 +8878,12 @@ body {
 /* Kapaktan üretilen zeminler renksiz; kapağın kendisi renkli */
 .full-player-bg,
 .artist-hero-v2-bg,
-.discover-backdrop,
 .hero-banner-card img {
   filter: grayscale(1) contrast(1.05);
+}
+
+.discover-backdrop {
+  filter: grayscale(1) blur(28px) brightness(0.45);
 }
 
 .full-player-bg {

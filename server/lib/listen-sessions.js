@@ -23,6 +23,7 @@ class ListenSession {
     this.muted = new Set();
     this.chat = [];
     this.state = { song_id: null, is_playing: false, progress_ms: 0, timestamp: null };
+    this.stateAt = 0;
     this.armExpiry();
   }
 
@@ -30,6 +31,12 @@ class ListenSession {
     clearTimeout(this.expiry);
     this.expiry = setTimeout(() => sessions.delete(this.id), EMPTY_SESSION_MS);
     this.expiry.unref();
+  }
+
+  /** Durum son komutta kalır; şarkı o andan beri çalıyorsa geçen süre eklenir ki sonradan katılan geride kalmasın. */
+  liveState() {
+    if (!this.state.is_playing) return this.state;
+    return { ...this.state, progress_ms: this.state.progress_ms + (Date.now() - this.stateAt) };
   }
 
   publish(message, exclude = null) {
@@ -58,7 +65,7 @@ class ListenSession {
     const conn = hub.connect({ session: this, user, number });
     this.participants.set(number, conn);
     this.publishParticipants();
-    conn.send({ type: "SYNC", state: this.state, host_id: this.hostId, conn_id: number });
+    conn.send({ type: "SYNC", state: this.liveState(), host_id: this.hostId, conn_id: number });
     conn.send({ type: "CHAT_HISTORY", messages: this.chat });
     return conn;
   }
@@ -83,7 +90,8 @@ class ListenSession {
 
     if (data.type === "STATE_UPDATE" && data.state && typeof data.state === "object") {
       const { song_id, is_playing, progress_ms, timestamp } = { ...this.state, ...data.state };
-      this.state = { song_id: song_id ?? null, is_playing: Boolean(is_playing), progress_ms, timestamp };
+      this.state = { song_id: song_id ?? null, is_playing: Boolean(is_playing), progress_ms: Math.max(0, Number(progress_ms) || 0), timestamp };
+      this.stateAt = Date.now();
       this.publish({ type: "SYNC", state: this.state }, conn);
     } else if (data.type === "KICK") {
       const target = this.participants.get(Number(data.conn_id));

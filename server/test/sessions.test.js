@@ -87,6 +87,22 @@ test("çalma durumu ve sohbet anında ulaşır", async () => {
   assert.ok(!h.seen.some((m) => m.content === "susturuldum"));
 });
 
+test("sonradan katılan şarkının o anki yerini alır", async () => {
+  const id = await create();
+  const h = await Client.join(id, host);
+  const progress = async () => {
+    const g = (await Client.join(id, guest)).open();
+    return (await g.until((m) => m.type === "SYNC")).state.progress_ms;
+  };
+  await h.send({ type: "STATE_UPDATE", state: { song_id: 5, is_playing: true, progress_ms: 1000 } });
+  await new Promise((r) => setTimeout(r, 300));
+  const playing = await progress();
+  assert.ok(playing >= 1290 && playing < 2000, String(playing));
+  await h.send({ type: "STATE_UPDATE", state: { song_id: 5, is_playing: false, progress_ms: 1500 } });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await progress(), 1500);
+});
+
 test("yenileme sırasında gelen mesaj kaybolmaz ve yinelenmez", async () => {
   const id = await create();
   const h = await Client.join(id, host);

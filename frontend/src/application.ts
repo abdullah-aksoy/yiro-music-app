@@ -1080,7 +1080,7 @@ function isDiscoverVideoPrimaryActive() {
 
 async function restoreDiscoverPrimaryVideoForCurrentSong() {
   const songId = Number(state.currentPlayingSong?.id);
-  if (!(songId > 0)) {
+  if (!(songId > 0) || state.syncSession.sessionId) {
     return false;
   }
   try {
@@ -1290,8 +1290,8 @@ async function playDiscoverSampleInFullPlayer() {
     showFlash("Could not match this clip to a song.", true);
     return;
   }
-  if (!videoUrl && !hlsEarly) {
-    // No clip for this song: play its audio instead of refusing.
+  if ((!videoUrl && !hlsEarly) || state.syncSession.sessionId) {
+    // No clip for this song, or a shared session that follows the audio: play the song itself.
     // Leaving Discover first stops the reel, otherwise both would sound at once.
     switchView("searchView");
     await playSong(song);
@@ -7348,7 +7348,8 @@ async function playSong(song, options = {}) {
   updateNowPlayingArtwork(song);
 
   let discoverBundle = null;
-  if (song.id) {
+  // Listen Together follows the <audio> element, so a clip's <video> must not take over there.
+  if (song.id && !state.syncSession.sessionId) {
     try {
       discoverBundle = await request(`/discover/video-for-song/${song.id}`);
     } catch {
@@ -10012,6 +10013,7 @@ renderAnalytics = function() {
 
       // Playback event listeners for host sync
       el.audioPlayer.addEventListener("play", () => this.sendStateUpdate());
+      el.audioPlayer.addEventListener("playing", () => this.sendStateUpdate());
       el.audioPlayer.addEventListener("pause", () => this.sendStateUpdate());
       el.audioPlayer.addEventListener("seeked", () => this.sendStateUpdate());
 
@@ -10084,9 +10086,13 @@ renderAnalytics = function() {
 
     onTapToListen() {
       if (!state.syncSession.sessionId || state.syncSession.isHost) return;
+      this.seekToHost();
       el.audioPlayer
         .play()
-        .then(() => this.setSyncPlaybackBlocked(false))
+        .then(() => {
+          this.setSyncPlaybackBlocked(false);
+          this.seekToHost();
+        })
         .catch((e) => {
           const blocked = e && e.name === "NotAllowedError";
           showFlash(
@@ -10133,6 +10139,9 @@ renderAnalytics = function() {
         state.syncSession.isHost = true;
         this.connect();
         this.updateUI();
+        if (state.playbackVideoPrimary && state.currentPlayingSong) {
+          await playSong(state.currentPlayingSong);
+        }
       } catch (err) {
         console.error("[Sync] Failed to create session:", err);
         showFlash(err.message || "Failed to create session", true);
@@ -10227,14 +10236,43 @@ renderAnalytics = function() {
       };
     }
 
+    /** Where the host is right now, in seconds: last reported position plus the time since. */
+    hostPosition() {
+      const { progress_ms, is_playing, receivedAt } = this.hostState;
+      return ((Number(progress_ms) || 0) + (is_playing ? performance.now() - receivedAt : 0)) / 1000;
+    }
+
+    seekToHost() {
+      if (!this.hostState) return;
+      const target = this.hostPosition();
+      if (Math.abs(el.audioPlayer.currentTime - target) > 0.25) {
+        el.audioPlayer.currentTime = target;
+      }
+    }
+
+    waitUntilPlayable() {
+      const audio = el.audioPlayer;
+      if (audio.readyState >= 3) return Promise.resolve();
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          audio.removeEventListener("canplay", done);
+          resolve();
+        };
+        const timer = setTimeout(done, 4000);
+        audio.addEventListener("canplay", done);
+      });
+    }
+
     async handleSync(serverState) {
       if (!state.token) {
         return;
       }
+      this.hostState = { ...serverState, receivedAt: performance.now() };
       if (!serverState.song_id) return;
 
       const currentId = state.currentPlayingSong?.id;
-      const isSameSong = String(currentId) === String(serverState.song_id);
+      const isSameSong = String(currentId) === String(serverState.song_id) && !state.playbackVideoPrimary;
 
       if (!isSameSong) {
         try {
@@ -10252,8 +10290,12 @@ renderAnalytics = function() {
         }
       }
 
-      // After song is potentially changed and started, sync play/pause state
-      if (serverState.is_playing) {
+      // A newer update may have arrived while the song was loading; follow the latest one.
+      if (String(this.hostState.song_id) !== String(serverState.song_id)) {
+        return;
+      }
+      await this.waitUntilPlayable();
+      if (this.hostState.is_playing) {
         if (el.audioPlayer.paused) {
           try {
             await el.audioPlayer.play();
@@ -10274,12 +10316,7 @@ renderAnalytics = function() {
         this.setSyncPlaybackBlocked(false);
       }
 
-      // Sync progress if difference is significant (> 2s)
-      const localProgress = el.audioPlayer.currentTime;
-      const serverProgress = (Number(serverState.progress_ms) || 0) / 1000;
-      if (Math.abs(localProgress - serverProgress) > 2) {
-        el.audioPlayer.currentTime = serverProgress;
-      }
+      this.seekToHost();
     }
 
     updateParticipantStatus(song) {
