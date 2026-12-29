@@ -1,13 +1,18 @@
 "use strict";
 
+const crypto = require("node:crypto");
 const { Router } = require("express");
 const { db, isDuplicate } = require("../db");
 const { requireUser } = require("../lib/auth");
 const { HttpError, body, query, pathId } = require("../lib/http");
+const live = require("../lib/playlist-live");
 const store = require("../lib/songs");
 
-const PLAYLIST_SQL =
-  "SELECT p.*, u.username AS owner_username FROM playlists p JOIN users u ON u.id = p.user_id";
+const PLAYLIST_SQL = `SELECT p.*, u.username AS owner_username,
+    (EXISTS (SELECT 1 FROM playlist_invites i WHERE i.playlist_id = p.id)
+      OR EXISTS (SELECT 1 FROM playlist_collaborators c WHERE c.playlist_id = p.id)) AS is_collaborative
+  FROM playlists p JOIN users u ON u.id = p.user_id`;
+const MAX_COLLABORATORS = 50;
 
 const playlistOut = (p, isFollowed = false) => ({
   id: p.id,
@@ -19,6 +24,7 @@ const playlistOut = (p, isFollowed = false) => ({
   created_at: p.created_at,
   updated_at: p.updated_at,
   is_followed: isFollowed,
+  is_collaborative: Boolean(p.is_collaborative),
 });
 
 const byId = (id) => db.one(`${PLAYLIST_SQL} WHERE p.id = ?`, [id]);
@@ -29,6 +35,33 @@ async function owned(req) {
   return playlist;
 }
 
+const isCollaborator = async (playlistId, userId) =>
+  Boolean(
+    await db.one("SELECT 1 FROM playlist_collaborators WHERE playlist_id = ? AND user_id = ?", [
+      playlistId,
+      userId,
+    ])
+  );
+
+/** Listeyi düzenleyebilenler: sahibi ve davetle katılan üyeler. */
+async function editable(req) {
+  const playlist = await byId(pathId(req, "id"));
+  if (playlist?.user_id === req.user.id) return { ...playlist, role: "owner" };
+  if (playlist && (await isCollaborator(playlist.id, req.user.id))) {
+    return { ...playlist, role: "editor" };
+  }
+  throw new HttpError(404, "Playlist not found");
+}
+
+const announce = (req, playlistId, action, title = null) =>
+  live.publish(playlistId, {
+    type: "CHANGED",
+    action,
+    title,
+    actor_id: req.user.id,
+    actor: req.user.username,
+  });
+
 async function publicOne(req) {
   const playlist = await byId(pathId(req, "id"));
   if (!playlist?.is_public) throw new HttpError(404, "Public playlist not found");
@@ -38,7 +71,11 @@ async function publicOne(req) {
 async function visible(req) {
   const playlist = await byId(pathId(req, "id"));
   if (!playlist) throw new HttpError(404, "Playlist not found");
-  if (!playlist.is_public && playlist.user_id !== req.user.id) {
+  if (
+    !playlist.is_public &&
+    playlist.user_id !== req.user.id &&
+    !(await isCollaborator(playlist.id, req.user.id))
+  ) {
     throw new HttpError(403, "Playlist is private");
   }
   return playlist;
@@ -67,6 +104,35 @@ async function detail(playlist, isFollowed) {
   return { ...playlistOut(playlist, isFollowed), songs: songs.map(store.songOut) };
 }
 
+/** Üyelere özel ayrıntı: kim ekledi, kimler üye; davet kodunu yalnızca sahibi görür. */
+async function memberDetail(playlist) {
+  const [base, credits, members, invite] = await Promise.all([
+    detail(playlist, false),
+    db.all(
+      `SELECT c.song_id, u.id, u.username FROM playlist_song_credits c JOIN users u ON u.id = c.user_id
+       WHERE c.playlist_id = ?`,
+      [playlist.id]
+    ),
+    db.all(
+      `SELECT u.id AS user_id, u.username, c.created_at AS joined_at
+       FROM playlist_collaborators c JOIN users u ON u.id = c.user_id
+       WHERE c.playlist_id = ? ORDER BY c.created_at, u.id`,
+      [playlist.id]
+    ),
+    playlist.role === "owner"
+      ? db.one("SELECT token FROM playlist_invites WHERE playlist_id = ?", [playlist.id])
+      : null,
+  ]);
+  const addedBy = new Map(credits.map((c) => [c.song_id, { id: c.id, username: c.username }]));
+  return {
+    ...base,
+    songs: base.songs.map((s) => ({ ...s, added_by: addedBy.get(s.id) ?? null })),
+    role: playlist.role,
+    members,
+    invite_token: invite?.token ?? null,
+  };
+}
+
 const listFollowed = (userId) =>
   db.all(
     `${PLAYLIST_SQL} JOIN playlist_follows f ON f.playlist_id = p.id
@@ -88,15 +154,29 @@ const touch = (tx, id) => tx.run("UPDATE playlists SET updated_at = ? WHERE id =
 /** Aynı listeyi değiştiren istekler sıraya girer; konumlar karışmaz. */
 const lock = (tx, id) => tx.one("SELECT id FROM playlists WHERE id = ? FOR UPDATE", [id]);
 
+const newToken = () => crypto.randomBytes(16).toString("hex");
+
 const router = Router();
+
+// Bağlantı kodu tahmin edilemez ve yalnızca üyeye verilir; akışta ayrıca oturum aranmaz.
+router.get("/stream", (req, res) => live.hub.handleStream(req, res));
+router.post("/leave", (req, res) => {
+  live.hub.get(req.body?.conn)?.drop();
+  res.status(204).end();
+});
+
 router.use(requireUser);
 
 router.get("/", async (req, res) => {
   const rows = await db.all(
-    `${PLAYLIST_SQL} WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC`,
-    [req.user.id]
+    `${PLAYLIST_SQL} WHERE p.user_id = ?
+       OR p.id IN (SELECT playlist_id FROM playlist_collaborators WHERE user_id = ?)
+     ORDER BY p.created_at DESC, p.id DESC`,
+    [req.user.id, req.user.id]
   );
-  res.json(rows.map((p) => playlistOut(p)));
+  res.json(
+    rows.map((p) => ({ ...playlistOut(p), role: p.user_id === req.user.id ? "owner" : "editor" }))
+  );
 });
 
 router.post("/", async (req, res) => {
@@ -144,7 +224,109 @@ router.get("/following/feed", async (req, res) => {
   );
 });
 
-router.get("/:id", async (req, res) => res.json(await detail(await owned(req), false)));
+async function invitedPlaylist(token) {
+  const invite = await db.one("SELECT playlist_id FROM playlist_invites WHERE token = ?", [token]);
+  if (!invite) throw new HttpError(404, "This invite link is no longer valid");
+  return byId(invite.playlist_id);
+}
+
+router.get("/invite/:token", async (req, res) => {
+  const playlist = await invitedPlaylist(req.params.token);
+  const counts = await db.one(
+    `SELECT (SELECT COUNT(*) FROM playlist_songs WHERE playlist_id = ?) AS songs,
+            (SELECT COUNT(*) FROM playlist_collaborators WHERE playlist_id = ?) AS members`,
+    [playlist.id, playlist.id]
+  );
+  res.json({
+    playlist_id: playlist.id,
+    name: playlist.name,
+    owner_username: playlist.owner_username,
+    song_count: counts.songs,
+    member_count: counts.members + 1,
+    already_member:
+      playlist.user_id === req.user.id || (await isCollaborator(playlist.id, req.user.id)),
+  });
+});
+
+router.post("/invite/:token/join", async (req, res) => {
+  const playlist = await invitedPlaylist(req.params.token);
+  if (playlist.user_id !== req.user.id) {
+    const joined = await db.tx(async (tx) => {
+      await lock(tx, playlist.id);
+      // Kilidi beklerken bağlantı yenilenmiş ya da kapatılmış olabilir.
+      if (!(await tx.one("SELECT 1 FROM playlist_invites WHERE token = ?", [req.params.token]))) {
+        throw new HttpError(404, "This invite link is no longer valid");
+      }
+      const members = await tx.all(
+        "SELECT user_id FROM playlist_collaborators WHERE playlist_id = ?",
+        [playlist.id]
+      );
+      if (members.some((m) => m.user_id === req.user.id)) return false;
+      if (members.length >= MAX_COLLABORATORS) throw new HttpError(409, "This playlist is full");
+      await tx.run("INSERT INTO playlist_collaborators (playlist_id, user_id) VALUES (?, ?)", [
+        playlist.id,
+        req.user.id,
+      ]);
+      return true;
+    });
+    if (joined) announce(req, playlist.id, "joined");
+  }
+  res.json({ playlist_id: playlist.id });
+});
+
+router.post("/:id/invite", async (req, res) => {
+  const playlist = await owned(req);
+  const reset = body(req).bool("reset", { fallback: false });
+  await db.run(
+    `INSERT INTO playlist_invites (playlist_id, token) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE token = IF(?, VALUES(token), token)`,
+    [playlist.id, newToken(), reset]
+  );
+  const { token } = await db.one("SELECT token FROM playlist_invites WHERE playlist_id = ?", [
+    playlist.id,
+  ]);
+  res.json({ invite_token: token });
+});
+
+router.delete("/:id/invite", async (req, res) => {
+  await db.run("DELETE FROM playlist_invites WHERE playlist_id = ?", [(await owned(req)).id]);
+  res.status(204).end();
+});
+
+/** Üye kendisi ayrılır ya da sahibi çıkarır. */
+router.delete("/:id/collaborators/:userId", async (req, res) => {
+  const playlist = await editable(req);
+  const userId = pathId(req, "userId");
+  const removing = userId !== req.user.id;
+  if (removing && playlist.role !== "owner") {
+    throw new HttpError(403, "Only the owner can remove members");
+  }
+  await db.tx(async (tx) => {
+    await lock(tx, playlist.id);
+    const { affectedRows } = await tx.run(
+      "DELETE FROM playlist_collaborators WHERE playlist_id = ? AND user_id = ?",
+      [playlist.id, userId]
+    );
+    if (!affectedRows) throw new HttpError(404, "Member not found");
+    // Çıkarılan kişi elindeki eski bağlantıyla geri giremesin.
+    if (removing) {
+      await tx.run("UPDATE playlist_invites SET token = ? WHERE playlist_id = ?", [
+        newToken(),
+        playlist.id,
+      ]);
+    }
+  });
+  live.close(playlist.id, "You no longer have access to this playlist", userId);
+  announce(req, playlist.id, removing ? "removed_member" : "left");
+  res.status(204).end();
+});
+
+router.post("/:id/connect", async (req, res) => {
+  const playlist = await editable(req);
+  res.json({ conn: live.join(playlist.id, req.user.id).id });
+});
+
+router.get("/:id", async (req, res) => res.json(await memberDetail(await editable(req))));
 
 router.put("/:id", async (req, res) => {
   const playlist = await owned(req);
@@ -157,16 +339,19 @@ router.put("/:id", async (req, res) => {
     new Date(),
     playlist.id,
   ]);
+  announce(req, playlist.id, "updated");
   res.json(playlistOut(await byId(playlist.id)));
 });
 
 router.delete("/:id", async (req, res) => {
-  await db.run("DELETE FROM playlists WHERE id = ?", [(await owned(req)).id]);
+  const { id } = await owned(req);
+  await db.run("DELETE FROM playlists WHERE id = ?", [id]);
+  live.close(id, "This playlist was deleted");
   res.status(204).end();
 });
 
 router.post("/:id/songs", async (req, res) => {
-  const playlist = await owned(req);
+  const playlist = await editable(req);
   const input = body(req);
   const songId = input.int("song_id");
   const position = input.int("position", { fallback: 0, min: 0 });
@@ -191,36 +376,50 @@ router.post("/:id/songs", async (req, res) => {
       song.id,
       at,
     ]);
+    await tx.run("INSERT INTO playlist_song_credits (playlist_id, song_id, user_id) VALUES (?, ?, ?)", [
+      playlist.id,
+      song.id,
+      req.user.id,
+    ]);
     await touch(tx, playlist.id);
     return true;
   });
+  if (added) announce(req, playlist.id, "added", song.title);
   res
     .status(201)
     .json({ message: added ? "Song added" : "Song already in playlist", song_id: song.id });
 });
 
 router.delete("/:id/songs/:songId", async (req, res) => {
-  const playlist = await owned(req);
+  const playlist = await editable(req);
   const songId = pathId(req, "songId");
-  await db.tx(async (tx) => {
+  const title = await db.tx(async (tx) => {
     await lock(tx, playlist.id);
     const link = await tx.one(
-      "SELECT id, position FROM playlist_songs WHERE playlist_id = ? AND song_id = ?",
+      `SELECT ps.id, ps.position, s.title, c.user_id AS added_by
+       FROM playlist_songs ps JOIN songs s ON s.id = ps.song_id
+       LEFT JOIN playlist_song_credits c ON c.playlist_id = ps.playlist_id AND c.song_id = ps.song_id
+       WHERE ps.playlist_id = ? AND ps.song_id = ?`,
       [playlist.id, songId]
     );
     if (!link) throw new HttpError(404, "Song not found in playlist");
+    if (playlist.role !== "owner" && link.added_by !== req.user.id) {
+      throw new HttpError(403, "You can only remove songs you added");
+    }
     await tx.run("DELETE FROM playlist_songs WHERE id = ?", [link.id]);
     await tx.run(
       "UPDATE playlist_songs SET position = position - 1 WHERE playlist_id = ? AND position > ?",
       [playlist.id, link.position]
     );
     await touch(tx, playlist.id);
+    return link.title;
   });
+  announce(req, playlist.id, "removed", title);
   res.status(204).end();
 });
 
 router.patch("/:id/songs/reorder", async (req, res) => {
-  const playlist = await owned(req);
+  const playlist = await editable(req);
   const ids = body(req).ids("song_ids", 5000);
   await db.tx(async (tx) => {
     await lock(tx, playlist.id);
@@ -241,6 +440,7 @@ router.patch("/:id/songs/reorder", async (req, res) => {
     );
     await touch(tx, playlist.id);
   });
+  announce(req, playlist.id, "reordered");
   res.json({ message: "Playlist reordered", playlist_id: playlist.id });
 });
 

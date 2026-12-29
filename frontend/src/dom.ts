@@ -139,6 +139,7 @@ export const el = {
   playlistDetailTitle: document.getElementById("playlistDetailTitle"),
   playlistDetailMeta: document.getElementById("playlistDetailMeta"),
   playlistDetailActions: document.getElementById("playlistDetailActions"),
+  playlistCollab: document.getElementById("playlistCollab"),
   playlistDetailSongs: document.getElementById("playlistDetailSongs"),
   discoverPlaylistsForm: document.getElementById("discoverPlaylistsForm"),
   discoverQuery: document.getElementById("discoverQuery"),

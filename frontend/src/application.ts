@@ -39,6 +39,8 @@ import {
 import { SessionSocket } from "./sessionSocket";
 import { applyStaticTranslations, esc, getLang, locale, setLang, tr, trMessage } from "./i18n";
 import { initMediaSession, setMediaSessionTrack } from "./mediaSession";
+import { initCollab, leavePlaylist, openInvite, renderCollabPanel, startInvite, watchPlaylist } from "./collab";
+import { initRecap, loadRecap, renderRecap, resetRecap } from "./recap";
 
 /** Pinch zoom (çoklu parmak / gesture) — Android’de sayfa kayması–zoom için. */
 if (typeof document !== "undefined") {
@@ -218,6 +220,11 @@ function loadSyncVendorScripts() {
     throw err;
   });
   return syncVendorScriptsPromise;
+}
+
+/** Bir dinlemenin sunucudaki kaydı; duraklatıp sürdürünce aynı kayıt uzatılır. */
+function newHistoryPlay() {
+  return { rowId: null, sentMs: 0 };
 }
 
 function resetHistoryPlaybackTracking() {
@@ -574,6 +581,10 @@ function clearSession() {
   localStorage.removeItem("spotify_api_base_url"); // <-- BU SATIRI EKLE
   state.queue = [];
   state.queueIndex = -1;
+  state.selectedPlaylistId = null;
+  state.selectedPlaylistDetail = null;
+  renderPlaylistDetail();
+  resetRecap();
   state.playerHiddenBeforeDiscover = null;
   clearPlaybackSnapshot();
 }
@@ -747,7 +758,7 @@ function stopPlayback() {
   clearPlaybackSnapshot();
   clearPlaybackVideoPrimary();
   state.currentPlayingSong = null;
-  state.lastHistorySentMs = 0;
+  state.historyPlay = newHistoryPlay();
   resetHistoryPlaybackTracking();
   if (el.audioPlayer) {
     try {
@@ -882,7 +893,19 @@ function finalizeSwitchViewChrome(viewId) {
     renderProfileView();
   }
 
+  if (viewId === "recapView") {
+    void loadRecap();
+  }
+  syncPlaylistWatch();
+
   maybeRefreshLibraryMetricsForView(viewId);
+}
+
+/** Ortak liste ekrandayken değişiklikler anında gelir. */
+function syncPlaylistWatch() {
+  const detail = state.selectedPlaylistDetail;
+  const visible = state.activeViewId === "playlistsView" && detail?.role && detail.is_collaborative;
+  watchPlaylist(state.token && visible ? detail.id : null);
 }
 
 function switchView(viewId) {
@@ -1136,7 +1159,7 @@ function handlePrimaryVideoEnded() {
     const vid = el.fullPlayerVideo;
     if (state.repeatSong && state.currentPlayingSong && vid) {
       resetHistoryPlaybackTracking();
-      state.lastHistorySentMs = 0;
+      state.historyPlay = newHistoryPlay();
       vid.currentTime = 0;
       await vid.play().catch(() => {});
       updatePlayerProgressUI();
@@ -1316,7 +1339,7 @@ async function playDiscoverSampleInFullPlayer() {
   state.currentPlayingSong = song;
   state.queue = [song];
   state.queueIndex = 0;
-  state.lastHistorySentMs = 0;
+  state.historyPlay = newHistoryPlay();
   syncLikeButtonsUI();
   renderQueue();
 
@@ -2112,6 +2135,10 @@ async function handleHash() {
     switchView("discoverView");
     showFlash(tr("Discover opened."));
     return true;
+  }
+
+  if (rawHash.startsWith("join/")) {
+    return openInvite(rawHash.slice(5));
   }
 
   const parsed = parseDeepLinkHash(rawHash);
@@ -4080,6 +4107,7 @@ function buildSongItem(song, options = {}) {
       <div class="song-content">
         <div class="song-title">${esc(song.title || tr("Unknown"))}${sourcePillHtml}${titlePillsHtml}</div>
         <div class="song-meta">${esc(songLine(song))}</div>
+        ${options.note ? `<div class="song-note">${esc(options.note)}</div>` : ""}
         <div class="item-actions"></div>
       </div>
     </div>
@@ -5837,11 +5865,33 @@ function renderPlaylists() {
 
   el.playlistList.innerHTML = "";
   for (const playlist of state.playlists) {
-    const row = buildPlaylistMenuRow(playlist, {
-      metaText: tr(playlist.is_public ? "Public • Owner playlist" : "Private • Owner playlist"),
-      onOpen: () => openPlaylist(playlist.id),
-    });
+    const isMember = playlist.role === "editor";
+    let metaText = tr(playlist.is_public ? "Public • Owner playlist" : "Private • Owner playlist");
+    if (isMember) {
+      metaText = tr("Collaborative • Owner: {name}", { name: playlist.owner_username });
+    } else if (playlist.is_collaborative) {
+      metaText = tr(playlist.is_public ? "Public • Collaborative" : "Private • Collaborative");
+    }
+    const row = buildPlaylistMenuRow(playlist, { metaText, onOpen: () => openPlaylist(playlist.id) });
     const actions = row.querySelector(".item-actions");
+    if (isMember) {
+      actions.appendChild(
+        buildRowOverflowMenu(
+          [
+            {
+              label: tr("Leave playlist"),
+              danger: true,
+              run: () => {
+                void safeAsyncAction(() => leavePlaylist(playlist.id, playlist.name))();
+              },
+            },
+          ],
+          tr("Playlist actions"),
+        ),
+      );
+      el.playlistList.appendChild(row);
+      continue;
+    }
     actions.appendChild(
       buildRowOverflowMenu(
         [
@@ -5887,12 +5937,20 @@ function renderPlaylistDetail() {
       el.playlistDetailActions.replaceChildren();
       el.playlistDetailActions.classList.add("hidden");
     }
+    renderCollabPanel(el.playlistCollab, null);
+    syncPlaylistWatch();
     renderEmpty(el.playlistDetailSongs, tr("Select a playlist from the list."));
     return;
   }
 
+  const isMember = state.selectedPlaylistDetail.role === "editor";
+  renderCollabPanel(el.playlistCollab, state.selectedPlaylistDetail);
+  syncPlaylistWatch();
   el.playlistDetailTitle.textContent = state.selectedPlaylistDetail.name || tr("Playlist");
-  const syncBadge = state.selectedPlaylistIsOwned ? tr("Your playlist") : tr("Following (synced)");
+  let syncBadge = state.selectedPlaylistIsOwned ? tr("Your playlist") : tr("Following (synced)");
+  if (isMember) {
+    syncBadge = tr("Collaborative playlist");
+  }
   const updatedAt = new Date(state.selectedPlaylistDetail.updated_at).toLocaleString(locale());
   el.playlistDetailMeta.textContent = `${state.selectedPlaylistDetail.owner_username || tr("Unknown")} · ${syncBadge} · ${tr("Updated {date}", { date: updatedAt })}`;
 
@@ -5909,7 +5967,30 @@ function renderPlaylistDetail() {
       "click",
       safeAsyncAction(() => sharePlaylist(state.selectedPlaylistDetail), { button: shareBtn }),
     );
-    el.playlistDetailActions.appendChild(shareBtn);
+    // Gizli ortak listenin genel bağlantısı kimsede açılmaz; orada davet bağlantısı kullanılır.
+    if (state.selectedPlaylistDetail.is_public || !state.selectedPlaylistDetail.is_collaborative) {
+      el.playlistDetailActions.appendChild(shareBtn);
+    }
+    if (state.selectedPlaylistDetail.role === "owner" && !state.selectedPlaylistDetail.invite_token) {
+      const inviteBtn = document.createElement("button");
+      inviteBtn.className = "btn btn-primary collab-invite-btn";
+      inviteBtn.type = "button";
+      inviteBtn.innerHTML = `<i class="material-icons">group_add</i> ${esc(tr("Invite friends"))}`;
+      inviteBtn.addEventListener(
+        "click",
+        safeAsyncAction(() => startInvite(state.selectedPlaylistDetail), { button: inviteBtn }),
+      );
+      el.playlistDetailActions.appendChild(inviteBtn);
+    } else if (isMember) {
+      const { id, name } = state.selectedPlaylistDetail;
+      const leaveBtn = document.createElement("button");
+      leaveBtn.className = "btn ghost";
+      leaveBtn.type = "button";
+      leaveBtn.textContent = tr("Leave playlist");
+      leaveBtn.addEventListener("click", safeAsyncAction(() => leavePlaylist(id, name), { button: leaveBtn }));
+      el.playlistDetailActions.appendChild(leaveBtn);
+    }
+    el.playlistDetailActions.classList.toggle("hidden", !el.playlistDetailActions.childElementCount);
   }
 
   if (state.selectedPlaylistDetail.songs.length === 0) {
@@ -5922,7 +6003,11 @@ function renderPlaylistDetail() {
     el.playlistDetailSongs.appendChild(
       buildSongItem(song, {
         compactSongRow: true,
-        onRemove: state.selectedPlaylistIsOwned
+        note:
+          state.selectedPlaylistDetail.is_collaborative && song.added_by
+            ? tr("Added by {name}", { name: song.added_by.username })
+            : "",
+        onRemove: state.selectedPlaylistIsOwned && (!isMember || song.added_by?.id === state.user?.id)
           ? (selectedSong) => removeSongFromPlaylist(state.selectedPlaylistId, selectedSong.id)
           : undefined,
         removeLabel: tr("Remove from playlist"),
@@ -6543,6 +6628,32 @@ async function fetchPlaylists() {
   renderPlaylists();
 }
 
+/** Açık listeyi yerinde tazeler; seçim bu sırada değiştiyse dokunmaz. Erişim bittiyse false. */
+async function refreshOpenPlaylist(playlistId) {
+  const latest = await request(`/playlists/${playlistId}`, { allowNotFound: true });
+  if (latest === null) {
+    return false;
+  }
+  if (Number(state.selectedPlaylistId) === Number(playlistId)) {
+    const listed = state.playlists.find((p) => p.id === latest.id);
+    if (listed && (listed.name !== latest.name || listed.is_collaborative !== latest.is_collaborative)) {
+      void fetchPlaylists().catch(() => {});
+    }
+    state.selectedPlaylistDetail = latest;
+    renderPlaylistDetail();
+  }
+  return true;
+}
+
+function closeRemovedPlaylist(playlistId) {
+  if (Number(state.selectedPlaylistId) === Number(playlistId)) {
+    state.selectedPlaylistId = null;
+    state.selectedPlaylistDetail = null;
+    renderPlaylistDetail();
+  }
+  void fetchPlaylists().catch(() => {});
+}
+
 async function fetchPlaylistDetail(playlistId) {
   state.selectedPlaylistDetail = await request(`/playlists/${playlistId}`);
   state.selectedPlaylistIsOwned = true;
@@ -7101,20 +7212,29 @@ async function clearHistory() {
   });
 }
 
-async function addHistoryEntry(song, listenedDurationMs, reason = "manual") {
+async function addHistoryEntry(song, listenedDurationMs, play) {
   if (!song || listenedDurationMs < 1000) {
     return;
   }
   const songIdentity = song.id || song.itunes_track_id || song.title || "song";
   await withActionLock(`history-${songIdentity}`, async () => {
-    if (song.id) {
-      await request("/history", {
+    if (play.rowId) {
+      // Kullanıcı kaydı bu arada geçmişten silmiş olabilir.
+      await request(`/history/${play.rowId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: toUrlEncoded({ listened_duration_ms: listenedDurationMs }),
+        allowNotFound: true,
+      });
+    } else if (song.id) {
+      const row = await request("/history", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: toUrlEncoded({ song_id: song.id, listened_duration_ms: listenedDurationMs }),
       });
+      play.rowId = row.id;
     } else {
-      await request("/history/by-itunes", {
+      const row = await request("/history/by-itunes", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: toUrlEncoded({
@@ -7129,6 +7249,7 @@ async function addHistoryEntry(song, listenedDurationMs, reason = "manual") {
           listened_duration_ms: listenedDurationMs,
         }),
       });
+      play.rowId = row.id;
     }
     await refreshAfterHistoryMutation();
   });
@@ -7143,15 +7264,16 @@ async function flushCurrentHistory(reason) {
   if (listenedDurationMs < 1000) {
     return;
   }
+  const play = state.historyPlay;
   const minDeltaMs = HISTORY_DEFAULT_MIN_DELTA_MS;
-  if (reason !== "ended" && listenedDurationMs - state.lastHistorySentMs < minDeltaMs) {
+  if (reason !== "ended" && listenedDurationMs - play.sentMs < minDeltaMs) {
     return;
   }
 
   state.isHistoryPosting = true;
   try {
-    await addHistoryEntry(state.currentPlayingSong, listenedDurationMs, reason);
-    state.lastHistorySentMs = listenedDurationMs;
+    await addHistoryEntry(state.currentPlayingSong, listenedDurationMs, play);
+    play.sentMs = listenedDurationMs;
   } finally {
     state.isHistoryPosting = false;
   }
@@ -7361,7 +7483,7 @@ async function playSong(song, options = {}) {
 
   resetHistoryPlaybackTracking();
   state.currentPlayingSong = song;
-  state.lastHistorySentMs = 0;
+  state.historyPlay = newHistoryPlay();
   syncLikeButtonsUI();
 
   el.nowPlayingTitle.textContent = song.title || tr("Unknown");
@@ -7688,7 +7810,10 @@ function rebuildPlaylistSheetBody(sheet, song) {
       nameEl.textContent = p.name;
       const metaEl = document.createElement("span");
       metaEl.className = "fp-playlist-sheet-row-meta muted";
-      metaEl.textContent = tr("Your playlist · Tap to add");
+      metaEl.textContent =
+        p.role === "editor"
+          ? tr("{name}'s collaborative playlist · Tap to add", { name: p.owner_username })
+          : tr("Your playlist · Tap to add");
       textWrap.appendChild(nameEl);
       textWrap.appendChild(metaEl);
       row.appendChild(iconWrap);
@@ -9092,7 +9217,7 @@ function bindEvents() {
       }
       if (state.repeatSong && state.currentPlayingSong && el.audioPlayer.src) {
         resetHistoryPlaybackTracking();
-        state.lastHistorySentMs = 0;
+        state.historyPlay = newHistoryPlay();
         el.audioPlayer.currentTime = 0;
         await el.audioPlayer.play();
         updatePlayerProgressUI();
@@ -9105,6 +9230,33 @@ function bindEvents() {
   syncRepeatButtonsUI();
 
   initFullPlayer();
+  initCollab({
+    request,
+    baseUrl: () => String(state.baseUrl || "").replace(/\/$/, ""),
+    token: () => state.token,
+    userId: () => state.user?.id ?? null,
+    flash: showFlash,
+    refresh: refreshOpenPlaylist,
+    removed: closeRemovedPlaylist,
+    open: async (playlistId) => {
+      await fetchPlaylists();
+      setActivePlaylistTab("owned");
+      await openPlaylist(playlistId);
+    },
+  });
+  initRecap({
+    request,
+    artworkUrl: resolveArtworkUrl,
+    playTrack: (songId) => void safeAsyncAction(async () => playSong(await request(`/songs/${songId}`)))(),
+    openArtist: (name) => void safeAsyncAction(() => openArtistDetail(name))(),
+    flash: showFlash,
+  });
+  document.getElementById("forYouRecapBtn")?.addEventListener("click", () => switchView("recapView"));
+  for (const dialog of document.querySelectorAll("dialog.yiro-dialog")) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog || event.target.closest("[data-close-dialog]")) dialog.close();
+    });
+  }
   initMediaSession({
     media: () => (isDiscoverVideoPrimaryActive() ? el.fullPlayerVideo : el.audioPlayer),
     elements: [el.audioPlayer, el.fullPlayerVideo],
@@ -9182,6 +9334,7 @@ function renderEverything() {
   renderPlaylistDetail();
   renderBrowseGenreTracksPanel();
   renderAllNewViews();
+  renderRecap();
   updateDiscoverMuteButtonUI();
 }
 
@@ -9218,6 +9371,9 @@ async function boot() {
   if (!state.token) {
 
     showLogin();
+    if (window.location.hash.startsWith("#join/")) {
+      showFlash(tr("Sign in to open the playlist invite."));
+    }
     return;
   }
 

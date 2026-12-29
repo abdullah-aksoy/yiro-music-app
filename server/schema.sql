@@ -208,3 +208,31 @@ CREATE TABLE IF NOT EXISTS discover_sample_comments (
   CONSTRAINT fk_dcomments_sample FOREIGN KEY (sample_id) REFERENCES discover_samples(id) ON DELETE CASCADE,
   CONSTRAINT fk_dcomments_parent FOREIGN KEY (parent_id) REFERENCES discover_sample_comments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS playlist_collaborators (
+  playlist_id INT NOT NULL,
+  user_id INT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (playlist_id, user_id),
+  KEY ix_pcollab_user (user_id),
+  CONSTRAINT fk_pcollab_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pcollab_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS playlist_invites (
+  playlist_id INT PRIMARY KEY,
+  token VARCHAR(64) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_playlist_invites_token (token),
+  CONSTRAINT fk_pinvites_playlist FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS playlist_song_credits (
+  playlist_id INT NOT NULL,
+  song_id INT NOT NULL,
+  user_id INT NOT NULL,
+  PRIMARY KEY (playlist_id, song_id),
+  KEY ix_pcredits_user (user_id),
+  CONSTRAINT fk_pcredits_song FOREIGN KEY (playlist_id, song_id) REFERENCES playlist_songs(playlist_id, song_id) ON DELETE CASCADE,
+  CONSTRAINT fk_pcredits_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

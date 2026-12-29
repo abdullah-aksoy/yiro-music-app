@@ -111,6 +111,100 @@ router.get("/popular-artists", async (req, res) => {
   res.json([...merged.values()]);
 });
 
+const DAY_MS = 86_400_000;
+
+/** "YYYY-MM-DD" günlerinden art arda en uzun dizi. */
+function longestStreak(days) {
+  let best = 0;
+  let run = 0;
+  let previous = null;
+  for (const day of days) {
+    const at = Date.parse(day);
+    run = previous !== null && at - previous === DAY_MS ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = at;
+  }
+  return best;
+}
+
+/** Dinleme özeti. period: "30d", "all" ya da yıl; tz: istemcinin UTC'ye göre dakika farkı. */
+router.get("/recap", async (req, res) => {
+  const q = query(req);
+  const tz = q.int("tz", { fallback: 0, min: -840, max: 840 });
+  const asked = q.str("period", { max: 4 });
+  if (asked !== null && !/^(30d|all|20\d\d)$/.test(asked)) {
+    throw invalid("period", "Input should be '30d', 'all' or a year");
+  }
+  const local = "DATE_ADD(h.listened_at, INTERVAL ? MINUTE)";
+  const years = (
+    await db.all(
+      `SELECT DISTINCT YEAR(${local}) AS y FROM listening_history h WHERE h.user_id = ? ORDER BY y DESC`,
+      [tz, req.user.id]
+    )
+  ).map((r) => r.y);
+  const thisYear = new Date(Date.now() + tz * 60_000).getUTCFullYear();
+  // Ocak'ın ilk günlerinde boş sayfa yerine geçen yıl açılır.
+  const period = asked ?? String(years[0] ?? thisYear);
+
+  let from = new Date(0);
+  let to = new Date(Date.now() + DAY_MS);
+  if (period === "30d") {
+    from = new Date(Date.now() - 30 * DAY_MS);
+  } else if (period !== "all") {
+    const start = (year) => new Date(Date.UTC(year, 0, 1) - tz * 60_000);
+    [from, to] = [start(Number(period)), start(Number(period) + 1)];
+  }
+  const source = `FROM listening_history h JOIN songs s ON s.id = h.song_id
+    WHERE h.user_id = ? AND h.listened_at >= ? AND h.listened_at < ?`;
+  const range = [req.user.id, from, to];
+  const plays = "COUNT(*) AS plays, SUM(h.listened_duration_ms) AS listened_ms";
+
+  const [totals, tracks, artists, genres, hours, days] = await Promise.all([
+    db.one(
+      `SELECT ${plays}, COUNT(DISTINCT s.id) AS songs, COUNT(DISTINCT s.artist) AS artists ${source}`,
+      range
+    ),
+    db.all(
+      `SELECT s.id AS song_id, s.title, s.artist, s.artwork_url, ${plays} ${source}
+       GROUP BY s.id ORDER BY plays DESC, listened_ms DESC, s.id LIMIT 5`,
+      range
+    ),
+    db.all(
+      `SELECT s.artist, MAX(s.artwork_url) AS artwork_url, ${plays} ${source}
+       GROUP BY s.artist ORDER BY plays DESC, listened_ms DESC, s.artist LIMIT 5`,
+      range
+    ),
+    db.all(
+      `SELECT s.genre, ${plays} ${source} AND s.genre <> ''
+       GROUP BY s.genre ORDER BY plays DESC, listened_ms DESC, s.genre LIMIT 5`,
+      range
+    ),
+    db.all(`SELECT HOUR(${local}) AS hour, COUNT(*) AS plays ${source} GROUP BY hour`, [tz, ...range]),
+    db.all(
+      `SELECT DATE_FORMAT(${local}, '%Y-%m-%d') AS day, COUNT(*) AS plays ${source}
+       GROUP BY day ORDER BY day`,
+      [tz, ...range]
+    ),
+  ]);
+  const number = (rows) => rows.map((r) => ({ ...r, listened_ms: Number(r.listened_ms) }));
+  const byHour = new Map(hours.map((r) => [r.hour, r.plays]));
+  res.json({
+    period,
+    years,
+    plays: totals.plays,
+    listened_ms: Number(totals.listened_ms ?? 0),
+    song_count: totals.songs,
+    artist_count: totals.artists,
+    top_tracks: number(tracks),
+    top_artists: number(artists),
+    top_genres: number(genres),
+    hours: Array.from({ length: 24 }, (_, hour) => byHour.get(hour) ?? 0),
+    active_days: days.length,
+    longest_streak: longestStreak(days.map((d) => d.day)),
+    busiest_day: days.reduce((best, d) => (d.plays > (best?.plays ?? 0) ? d : best), null),
+  });
+});
+
 /** Kapak her açılışta aynı kalsın: en eski albümün kapağı, yoksa ilk şarkınınki. */
 function stableArtwork(albums, songs) {
   const [album] = albums
