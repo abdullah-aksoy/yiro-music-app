@@ -18,18 +18,42 @@ const bool = (key, fallback) => {
   return v ? ["1", "true", "yes", "on"].includes(v) : fallback;
 };
 
+function decode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Hostinger veritabanını bağlayınca DATABASE_URL ekler; tek tek verilen DB_* değerleri önceliklidir. */
+function databaseConfig() {
+  // Şifre kodlanmadan yazılmış olabilir (#, / gibi), bu yüzden URL sınıfı yerine desenle ayrıştırılır.
+  const match = /^(?:mysql|mariadb):\/\/([^:@/]+)(?::(.*))?@([^:/@]+)(?::(\d+))?\/([^/?]+)/.exec(str("DATABASE_URL"));
+  const url = match
+    ? {
+        user: decode(match[1]),
+        password: decode(match[2] ?? ""),
+        host: match[3],
+        port: Number(match[4]) || 3306,
+        database: decode(match[5]),
+      }
+    : {};
+  return {
+    host: str("DB_HOST") || url.host || "localhost",
+    port: int("DB_PORT", url.port || 3306),
+    user: str("DB_USER") || url.user || "",
+    password: env.DB_PASSWORD || url.password || "",
+    database: str("DB_NAME") || url.database || "",
+    poolSize: int("DB_POOL_SIZE", 10),
+  };
+}
+
 const settings = {
   port: int("PORT", 8010),
   secretKey: str("SECRET_KEY") || loadOrCreateSecret("yiro"),
   accessTokenExpireMinutes: int("ACCESS_TOKEN_EXPIRE_MINUTES", 1440),
-  db: {
-    host: str("DB_HOST", "localhost"),
-    port: int("DB_PORT", 3306),
-    user: str("DB_USER"),
-    password: env.DB_PASSWORD ?? "",
-    database: str("DB_NAME"),
-    poolSize: int("DB_POOL_SIZE", 10),
-  },
+  db: databaseConfig(),
   itunesBaseUrl: str("ITUNES_BASE_URL", "https://itunes.apple.com"),
   itunesCountry: str("ITUNES_COUNTRY", "tr"),
   musicDir: path.resolve(PROJECT_ROOT, str("MUSIC_DIR", "music")),
@@ -61,7 +85,7 @@ if (PLACEHOLDER_SECRETS.has(settings.secretKey)) {
   throw new Error("SECRET_KEY güçlü, rastgele bir değer olmalı");
 }
 if (!settings.db.user || !settings.db.database) {
-  throw new Error("DB_USER ve DB_NAME tanımlı olmalı");
+  throw new Error("DATABASE_URL ya da DB_USER ve DB_NAME tanımlı olmalı");
 }
 
 function corsAllowedOrigins() {
